@@ -128,7 +128,7 @@ function desenhar() {
     h += `<h2>Baixar PDFs para análise</h2><div class="baixar"><div><b>1) Serventias em que você trabalha</b> <small>(a extensão só mexe nas marcadas)</small></div>` +
       `<table class="tp"><thead><tr><th>Automatizar</th><th>Serventia</th><th>Processos</th><th>Prompt no Studio <small>(igual ao da lista “Prompt Ativo”)</small></th><th>Arquivo de modelos na base <small>(PDF único)</small></th><th class="th-agaia">Prompt no ExecAgaia <small>(opcional; vazio = igual ao do Studio)</small>${!agaiaAvisoOculto && estado.serventias.some((x) => { const a = automacao[x.serventia] || {}; return a.ativa && !(a.promptAgaia || "").trim() && !a.agaiaIgual; }) ? '<br><span class="alerta-agaia">⚠️ se usar o Agaia: digite o nome IGUAL ao cadastrado no Agaia</span>' : ""}</th></tr></thead><tbody>` +
       estado.serventias.map((s) => `<tr class="tp-linha"><td class="n"><input type="checkbox" data-serv="${esc(s.serventia)}" ${automacao[s.serventia]?.ativa ? "checked" : ""}></td><td>${esc(s.serventia)}</td><td class="n">${todos(s).length}</td>` +
-        `<td><input type="text" data-promptia="${esc(s.serventia)}" value="${esc(automacao[s.serventia]?.prompt || "")}" placeholder="${esc(Sugestoes.prompt(s.serventia) ? "sugestão: " + Sugestoes.prompt(s.serventia) : "ex.: Outros Área Judicial - Família e Sucessões")}" size="40"></td>` +
+        `<td><input type="text" data-promptia="${esc(s.serventia)}" list="dlPrompts" value="${esc(automacao[s.serventia]?.prompt || "")}" placeholder="${esc(Sugestoes.prompt(s.serventia) ? "sugestão: " + Sugestoes.prompt(s.serventia) : "ex.: Outros Área Judicial - Família e Sucessões")}" size="40"></td>` +
         `<td><input type="text" data-prompt="${esc(s.serventia)}" value="${esc(automacao[s.serventia]?.arquivoModelos || "")}" placeholder="${esc(Sugestoes.arquivo(s.serventia) ? "sugestão: " + Sugestoes.arquivo(s.serventia) : "ex.: Família - Decisões, Despachos e Sentenças")}" size="40"></td>` +
         `<td><input type="text" data-promptagaia="${esc(s.serventia)}" value="${esc(automacao[s.serventia]?.promptAgaia || "")}" placeholder="nome igual ao do Agaia, ex.: Fabrício Família e Sucessões" title="Digite o nome do prompt exatamente como está cadastrado no Agaia (letras, acentos e espaços iguais). Se estiver diferente, a extensão não acha o prompt." size="34"></td></tr>`).join("") + `</tbody></table>`;
     if (clsLista.length) h += `<div><b>2) Só estes classificadores</b> <small>(opcional — sem marcar nenhum, baixa todos)</small><br>` +
@@ -233,6 +233,7 @@ function csv() {
   for (const id of ["modo", "visao"]) $(id).onchange = () => { try { localStorage.setItem(id, $(id).value); } catch {} desenhar(); };
   $("busca").oninput = desenhar;
   RenderProjudi.ligarCopiar($("conteudo"));
+  import("./prompts-studio.js").then((m) => m.preencherListaDePrompts("dlPrompts")).catch(() => {});      // lista dos prompts do Studio (inclusive os novos) para escolher no campo "Prompt no Studio"
   automacao = (await chrome.storage.sync.get("automacao")).automacao || {};
   agaiaAvisoOculto = !!(await chrome.storage.sync.get("agaiaAvisoOculto")).agaiaAvisoOculto;
   // limpeza única: versões antigas gravaram palpites (e alguns errados, pelo nome da cidade) como se o usuário os tivesse escolhido

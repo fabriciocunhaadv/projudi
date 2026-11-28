@@ -162,7 +162,7 @@ function telaPasso4() {      // o que fazer com eles, e PARA ONDE vai
     ["pdf", "⬇", "Só baixar os PDFs", "Baixa cada processo em PDF com OCR, sem analisar.", false, false, ""]];
   const servs = servsEscolhidas(), precisa = PRECISA_PROMPT.includes(modo);
   const campos = (precisa || modo === "agaia") ? servs.map((s) => `<div><label>${esc(s.nome)} — ${modo === "agaia" ? "nome do prompt no Agaia" : "prompt no Studio"}</label>` +
-    (modo === "agaia" ? `<input data-promptagaia="${esc(s.serventia)}" value="${esc(automacao[s.serventia]?.promptAgaia || "")}" placeholder="nome IGUAL ao cadastrado no Agaia">` : `<input data-prompt="${esc(s.serventia)}" value="${esc(promptDe(s.serventia))}" placeholder="prompt desta serventia no Studio">`) + `</div>`).join("") : "";
+    (modo === "agaia" ? `<input data-promptagaia="${esc(s.serventia)}" value="${esc(automacao[s.serventia]?.promptAgaia || "")}" placeholder="nome IGUAL ao cadastrado no Agaia">` : `<input data-prompt="${esc(s.serventia)}" list="dlPrompts" value="${esc(promptDe(s.serventia))}" placeholder="escolha ou digite o prompt desta serventia no Studio">`) + `</div>`).join("") : "";
   const agaiaAviso = modo === "agaia" ? '<div class="line w" data-testid="iniciar-aviso-agaia">⚠️ <span><b>O nome do prompt tem de ser IGUAL ao cadastrado no Agaia</b> (mesmas letras, acentos e espaços; o ideal é copiar e colar). Em branco, vale o prompt do Studio.</span></div>' : "";
   const lupaAviso = modo === "lupa" ? `<div class="line ${nPre ? "" : "w"}" data-testid="iniciar-aviso-lupa">🔎 <span>${nPre ? `A Lupa usa só os processos <b>pré-analisados</b> (os que já têm a minuta do assessor): <b>${dig(nPre)}</b> dos ${dig(sel.length)} marcados.` : "Nenhum processo pré-analisado está marcado. Volte ao passo 3 e marque ao menos um."}</span></div>` : "";
   const iaExtra = modo === "ia" ? `<div class="line">🌐 <span>IA: <select data-iaid>${Object.entries(SITES_IA).map(([k, v]) => `<option value="${k}" ${iaId === k ? "selected" : ""}>${v}</option>`).join("")}</select> <button class="btn" data-acao="iaperm" style="padding:5px 10px;font-size:13px">Autorizar este site</button> <small id="iaMsg" style="color:var(--mut)">Entre na IA no Chrome (login) antes de começar.</small></span></div>` : "";
@@ -279,6 +279,7 @@ document.addEventListener("input", (e) => {      // filtro de texto do passo 3: 
 
 (async () => {
   await carregar(); desenhar();
+  import("./prompts-studio.js").then((m) => m.preencherListaDePrompts("dlPrompts")).catch(() => {});      // lista dos prompts do Studio (inclusive os novos) para escolher
   chrome.storage.onChanged.addListener(async (c, area) => {
     if (area === "local" && c.estado) { estado = deduplicar(c.estado.newValue); desenhar(); }
     if (area === "local" && Object.keys(c).some((k) => k === "baixados" || k === "iniciar_job" || k.startsWith("esteira_"))) { await carregarSituacao(); if (passo === 6 || passo === 1) desenhar(); }

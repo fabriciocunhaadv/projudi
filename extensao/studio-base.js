@@ -105,9 +105,12 @@
     definirValor(sel, op.value);
     return true;
   }
-  const seletorDePrompt = (raiz, prompt) => [...raiz.querySelectorAll("select")].find((s) => [...s.options].some((o) => /Área Judicial|Area Judicial/i.test(o.text)) && (!prompt || [...s.options].some((o) => pnormal(o.text).includes(pnormal(prompt))) || !!globalThis.PromptSimilar?.melhor([...s.options].filter((o) => /Área Judicial|Area Judicial/i.test(o.text)).map((o) => ({ texto: o.text, ref: o })), prompt, window.__dicasPrompt)));
+  // A lista de prompts do app é reconhecida pelo rótulo “Prompt Ativo” OU por ter títulos “Área Judicial”: prompt NOVO do usuário, com qualquer título, também conta.
+  const rotuloPromptAtivo = (sel) => { let el = sel.parentElement; for (let i = 0; i < 3 && el; i++, el = el.parentElement) { if (el.querySelectorAll("select").length > 2) return false; if (/Prompt Ativo/i.test((el.innerText || "").slice(0, 500))) return true; } return false; };
+  const ehSelectDePrompt = (sel) => [...sel.options].some((o) => /Área Judicial|Area Judicial/i.test(o.text)) || rotuloPromptAtivo(sel);
+  const seletorDePrompt = (raiz, prompt) => [...raiz.querySelectorAll("select")].find((s) => ehSelectDePrompt(s) && (!prompt || [...s.options].some((o) => pnormal(o.text).includes(pnormal(prompt))) || !!globalThis.PromptSimilar?.melhor([...s.options].filter((o) => /Área Judicial|Area Judicial/i.test(o.text)).map((o) => ({ texto: o.text, ref: o })), prompt, window.__dicasPrompt)));
   // Sem o prompt (nem parecido da mesma matéria): o erro leva a lista de prompts do Studio para a esteira deixar o usuário escolher.
-  const opcoesDePrompt = (raiz) => [...new Set([...(raiz || document).querySelectorAll("select"), ...document.querySelectorAll("select")].flatMap((s) => [...s.options].map((o) => o.text.trim()).filter((t) => /Área Judicial|Area Judicial/i.test(t))))];
+  const opcoesDePrompt = (raiz) => [...new Set([...(raiz || document).querySelectorAll("select"), ...document.querySelectorAll("select")].filter(ehSelectDePrompt).flatMap((s) => [...s.options].filter((o) => o.value).map((o) => o.text.trim()).filter((t) => t && !/^nenhum prompt/i.test(t))))];      // todos os prompts do usuário (inclusive os novos, com qualquer título)
   const erroSemPrompt = (prompt, raiz, onde) => { const e = new Error(`não achei o prompt “${prompt}” ${onde}, nem outro da mesma matéria${dicaTraducao()} — escolha abaixo um prompt da lista do seu Studio`); e.opcoes = opcoesDePrompt(raiz); return e; };
   const erroNaTela = () => {
     const t = document.querySelector("[data-rht-toaster]"); const x = t ? texto(t) : "";

@@ -185,7 +185,7 @@ function desenharConfig() {
   const sug = (f, s) => (globalThis.Sugestoes?.[f]?.(s) ? "sugestão: " + Sugestoes[f](s) : "");
   $("cConteudo").innerHTML = `<table><tr><th>Automatizar</th><th>Serventia</th><th>Processos</th><th>Prompt no Studio <small>(igual ao da lista “Prompt Ativo”)</small></th><th>Arquivo de modelos na base <small>(PDF único)</small></th><th>Prompt no Agaia <small>(opcional)</small></th></tr>${lista.map((s) => { const a = automacao[s.serventia] || {};
     return `<tr><td><input type="checkbox" data-c-ativa="${esc(s.serventia)}" ${a.ativa ? "checked" : ""} aria-label="Automatizar ${esc(s.serventia)}"></td><td>${esc(s.serventia)}</td><td>${todosDe(s).length}</td>
-      <td><input type="text" data-c-prompt="${esc(s.serventia)}" value="${esc(a.prompt || "")}" placeholder="${esc(sug("prompt", s.serventia) || "ex.: Outros Área Judicial - Cível")}"></td>
+      <td><input type="text" list="dlPrompts" data-c-prompt="${esc(s.serventia)}" value="${esc(a.prompt || "")}" placeholder="${esc(sug("prompt", s.serventia) || "escolha ou digite o prompt")}"></td>
       <td><input type="text" data-c-arq="${esc(s.serventia)}" value="${esc(a.arquivoModelos || "")}" placeholder="${esc(sug("arquivo", s.serventia) || "ex.: Família - Decisões, Despachos e Sentenças")}"></td>
       <td><input type="text" data-c-agaia="${esc(s.serventia)}" value="${esc(a.promptAgaia || "")}" placeholder="nome igual ao do Agaia"></td></tr>`; }).join("")}</table>`;
   const grava = (serv, campo, v) => { automacao[serv] = { ...automacao[serv], [campo]: v }; return salvarAuto(); };
@@ -206,6 +206,9 @@ $("pModo").innerHTML = Object.entries(Ordenar.MODOS).map(([k, v]) => `<option va
 for (const [id, k] of [["pModo", "plus_modo"], ["pVisao", "plus_visao"]]) $(id).onchange = () => { try { localStorage.setItem(k, $(id).value); } catch { /* sem armazenamento */ } desenharProcessos(); };
 $("pBusca").oninput = desenharProcessos; $("pCsv").onclick = exportarCsv;
 $("pExpandir").onclick = () => { procsAberto = !procsAberto; $("pExpandir").textContent = procsAberto ? "Recolher tudo" : "Expandir tudo"; desenharProcessos(); };
+const infoPrompts = (r) => { $("cPromptsInfo").textContent = !r ? "" : r.itens.length ? `${r.itens.length} prompt(s) do seu Studio na lista${r.fonte === "studio" ? " (lidos agora)" : " (última leitura guardada; abra o Studio para atualizar)"}. Você também pode digitar o nome.` : "Não consegui ler os prompts do Studio (abra o Studio, logado, em outra aba). Você pode digitar o nome do prompt."; };
+const carregarPrompts = () => import("./prompts-studio.js").then((m) => m.preencherListaDePrompts("dlPrompts", infoPrompts)).catch(() => {});
+$("cPromptsRec").onclick = carregarPrompts; void carregarPrompts();
 $("cIr").onclick = () => trocarAba("analise"); RenderProjudi.ligarCopiar($("pConteudo"));
 $("atualizar").onclick = () => { try { chrome.runtime.sendMessage({ acao: "verificar" }); } catch { /* fora da extensão */ } $("situacaoLeitura").textContent = "⏳ Lendo o Projudi…"; };
 (async () => { await ler(); desenhar();
