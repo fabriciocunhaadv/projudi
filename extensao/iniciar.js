@@ -69,6 +69,7 @@ async function carregar() {
   { const sp = (await chrome.storage.local.get("studio_perfil")).studio_perfil || {}; perfilStudio = sp.perfil || ""; funcaoStudio = sp.funcao || ""; }
   const guardado = (await chrome.storage.local.get("iniciar_modo")).iniciar_modo;
   modo = guardado === "lupa" && !podeLupa() ? "studio" : [...MODOS_STUDIO, "agaia", "pdf"].includes(guardado) ? guardado : (perfilStudio === "magistrado" ? "lupa" : "studio");      // a Lupa só existe para magistrado (perfil do Studio)
+  if (new URLSearchParams(location.search).get("lupa") && podeLupa()) { modo = "lupa"; passo = estado?.serventias?.length ? 3 : 1; }      // atalho do menu: abre já na Lupa
   entrada = ((await chrome.storage.sync.get("esteiraConfig")).esteiraConfig || {}).entrada || "pdf";
   await carregarSituacao();
 }

@@ -25,7 +25,7 @@ with sync_playwright() as p:
         return pg
     # ---- janelinha ----
     pg = abrir("popup.html")
-    ids = pg.eval_on_selector_all(".menu button", "els => els.map(e => e.id)")
+    ids = pg.eval_on_selector_all(".menu button:not([hidden])", "els => els.map(e => e.id)")
     ok(ids[0] == "inicie" and ids[1] == "plus" and ids[2] == "painel" and "esteira" in ids and ids[-4:] == ["ocr", "texto", "pauta", "sentvideo"] and "ferramentas" in ids, f"ordem: Inicie aqui primeiro, painel completo, Esteira, e as outras opções continuam ({ids})")
     ok("Inicie aqui" in pg.inner_text("#inicie") and "Passo a passo" in pg.inner_text("#inicie"), "o botão tem o texto combinado")
     cor = pg.locator("#inicie").evaluate("(e) => getComputedStyle(e).backgroundImage + '|' + getComputedStyle(e).color"); ok("rgb(22, 163, 74)" in cor, f"destacado em verde ({cor[:60]})")
@@ -153,6 +153,22 @@ with sync_playwright() as p:
     pg = passo4("assessor", "estagiario"); ok(pg.locator("[data-testid=iniciar-modo-lupa]").count() == 0, "estagiário (marcado): nenhuma Lupa"); pg.close()
     pg = passo4("assessor", ""); ok(pg.locator("[data-testid=iniciar-modo-lupa]").count() == 0, "sem marcação: nenhuma Lupa (como antes)"); pg.close()
     pg = passo4("magistrado", "assessor"); t = pg.inner_text("[data-testid=iniciar-modo-lupa]"); ok("Lupa do Magistrado" in t and "Assessor" not in t, "juiz que também foi marcado: vale a Lupa do Magistrado"); pg.close()
+    # ---- atalho da Lupa no menu da extensão e no Painel Plus ----
+    def menu(perfil, funcao):
+        sw.evaluate("([e, pf, fn]) => chrome.storage.local.set({ estado: e, studio_perfil: { perfil: pf, funcao: fn, ts: Date.now() } })", [est2, perfil, funcao]); sw.evaluate("() => chrome.storage.local.remove(['iniciar_job','iniciar_modo'])")
+        g = abrir("popup.html", spy=False); g.wait_for_timeout(600); return g
+    for pf, fn, esperado in [("magistrado", "", "Lupa do Magistrado"), ("assessor", "assessor", "Lupa do Assessor"), ("assessor", "estagiario", None), ("assessor", "", None)]:
+        g = menu(pf, fn); vis = g.locator("[data-testid=btn-lupa]").is_visible()
+        ok(vis == (esperado is not None) and (esperado is None or esperado in g.inner_text("[data-testid=btn-lupa]")), f"menu: {pf}/{fn or 'sem marcação'} -> {esperado or 'sem Lupa'}")
+        if esperado:
+            with ctx.expect_page() as novo_pg: g.click("[data-testid=btn-lupa]")
+            n = novo_pg.value; n.wait_for_selector("#app", timeout=15000); n.wait_for_timeout(800)
+            n.click("[data-acao=continuar]"); n.wait_for_timeout(300); ok("lupa=1" in n.url and n.locator("[data-testid=iniciar-modo-lupa].sel").count() == 1 and esperado in n.inner_text("[data-testid=iniciar-modo-lupa]"), f"o atalho abre o Inicie aqui já na {esperado} (passo 3, Lupa escolhida no passo 4)"); n.close()
+        g.close()
+    g = menu("assessor", "assessor"); pl = abrir("plus.html", spy=False); pl.wait_for_timeout(800)
+    ok("Lupa do Assessor" in pl.inner_text("[data-testid=plus-ferramentas]"), "Painel Plus: ferramenta Lupa do Assessor"); pl.close(); g.close()
+    pl = menu("assessor", "estagiario"); pl.close(); pl = abrir("plus.html", spy=False); pl.wait_for_timeout(800)
+    ok("Lupa" not in pl.inner_text("[data-testid=plus-ferramentas]"), "Painel Plus: estagiário sem Lupa"); pl.close()
     # ---- painel completo intacto ----
     pg = abrir("painel.html", spy=False); pg.wait_for_selector("#enviarAgaia", timeout=15000); ok(pg.locator("#baixarLote").count() == 1 and "Resumo por serventia" in pg.inner_text("#conteudo"), "o painel completo continua igual")
     ctx.close()

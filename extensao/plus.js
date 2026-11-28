@@ -15,7 +15,7 @@ const CARTOES = [
   { id: "prontas", rotulo: "Prontas para lançar", cor: "var(--ok)", dica: "Minutas prontas, aguardando conferência ou lançamento no Projudi" },
   { id: "erro", rotulo: "Com erro na esteira", cor: "var(--erro)", dica: "Itens que pararam com erro: abra a esteira para tentar de novo" },
 ];
-const FERRAMENTAS = [
+const FERRAMENTAS_BASE = [
   { t: "Mandar para análise", d: "Inicie aqui: escolher processos e enviar", aba: "analise" },
   { t: "Processos do Projudi", d: "Tabelas, fila única e CSV", aba: "procs" },
   { t: "Minhas serventias", d: "Onde trabalho e os prompts", aba: "config" },
@@ -33,7 +33,12 @@ const FERRAMENTAS = [
 let abertas = new Set(), aba = "geral";
 let estado = null, itens = [], favoritas = [], recentes = [], ocultas = { servs: [], cargos: [] }, filtroCartao = "";
 
+let lupaPlus = null;      // { t, d } quando a pessoa tem Lupa (magistrado/super admin: do Magistrado; assessor marcado: do Assessor)
+const nomeLupaPlus = (sp) => { const mag = sp?.perfil === "magistrado" || sp?.perfil === "superadmin"; return mag || sp?.funcao === "assessor" ? { t: mag ? "🔎 Lupa do Magistrado" : "🔎 Lupa do Assessor", d: mag ? "Conferir a minuta do assessor contra os autos" : "Conferir e corrigir as minutas dos estagiários", href: "iniciar.html?lupa=1" } : null; };
+chrome.storage.local.get("studio_perfil").then((c) => { lupaPlus = nomeLupaPlus(c.studio_perfil); desenharFerramentas(); }).catch(() => {});
+chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.studio_perfil) { lupaPlus = nomeLupaPlus(c.studio_perfil.newValue); desenharFerramentas(); } });
 function desenharFerramentas() {
+  const FERRAMENTAS = FERRAMENTAS_BASE.slice(); if (lupaPlus) FERRAMENTAS.splice(1, 0, lupaPlus);
   $("ferramentas").innerHTML = FERRAMENTAS.map((f, i) => f.href || f.studio ? `<a class="tile" data-f="${i}" href="${f.studio ? "https://judicial-mysql.assessor.net.br/" : esc(f.href)}" target="_blank" data-testid="plus-tile-${i}">${esc(f.t)}<small>${esc(f.d)}</small></a>` : `<button class="tile" data-f="${i}" data-testid="plus-tile-${i}">${esc(f.t)}<small>${esc(f.d)}</small></button>`).join("");
   $("ferramentas").querySelectorAll("button.tile").forEach((b) => (b.onclick = () => trocarAba(FERRAMENTAS[b.dataset.f].aba)));
 }

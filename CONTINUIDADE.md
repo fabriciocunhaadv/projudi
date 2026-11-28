@@ -492,3 +492,7 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 - Regra (igual à do Studio): magistrado e super admin → "Lupa do Magistrado" (magistrado vence qualquer marcação); `funcao = assessor` → "Lupa do Assessor" (mesmos recursos, outra descrição); estagiário e sem marcação → nenhuma Lupa.
 - `iniciar.js` (`podeLupa`, `nomeLupa`, `descLupa`), `painel.js` (rótulo do rádio), `esteira.js` (opção "Lupa" do cadastro da fila: renomeia para assessor; some para estagiário/sem direito quando o perfil é conhecido). `studio-base.js` acha o modal por `/Lupa do (Magistrado|Assessor)/` e o botão do menu por id.
 - Teste: `tests/e2e_inicie_aqui.py` (cenários assessor/estagiário/sem marcação/juiz marcado). Pacote: `publicacao/projudi-extensao-5.4.8.zip` (precisa ser enviado à loja).
+
+## Extensão 5.4.9 (28/11/2026) — Lupa também no menu da extensão e no Painel Plus
+- `popup.html/js`: botão "🔎 Lupa do Magistrado" / "Lupa do Assessor" (escondido para estagiário e sem marcação) que abre `iniciar.html?lupa=1` — já no passo 3 (ou 1 se não há listagem) com a Lupa pré-escolhida (`iniciar.js`). `plus.js`: tile equivalente em "Ferramentas da extensão" (2ª posição; só para quem tem Lupa).
+- Teste: `tests/e2e_inicie_aqui.py` (menu e Plus por perfil). Pacote `publicacao/projudi-extensao-5.4.9.zip` (substitui o 5.4.8; enviar só este à loja).
