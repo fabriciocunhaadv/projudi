@@ -1,5 +1,5 @@
 """Botão “Lançar no Projudi”, 2º passo: o MODELO do próprio usuário. Quem tem “<Tipo> Padrão” segue como antes (sem pergunta); quem não tem escolhe na lista dos seus modelos (ou digita);
-a escolha lembrada vale por serventia + tipo; “Escolher o modelo” força a pergunta; se o Padrão não existir no Projudi, pergunta e tenta de novo; Voltar e Cancelar."""
+a escolha lembrada vale por serventia + tipo, mas NUNCA vai sozinha: sempre pergunta (botão “usar o mesmo”); “Escolher o modelo” força a pergunta; se o Padrão não existir no Projudi, pergunta e tenta de novo; Voltar e Cancelar."""
 import glob
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -38,9 +38,15 @@ with sync_playwright() as p:
     assert pg.evaluate(f"{SH}.querySelector('.go').textContent") == "Usar este modelo e lançar"
     clicar(".go"); pg.wait_for_timeout(900)
     l = lanc(); assert len(l) == 1 and l[0]["modeloNome"] == "Decisão Cível" and l[0]["lembrar"] is True, l
-    # S3) escolha lembrada: usa sem perguntar
+    # S3) escolha lembrada: NUNCA vai sozinha; pergunta com um botão para repetir o mesmo e a lista para escolher outro
     cfg(INFO(modelos=MOD, lembrado="Decisão Cível")); clicar("button.p"); pg.wait_for_timeout(500); escolhe_serv(0); pg.wait_for_timeout(900)
-    l = lanc(); assert len(l) == 1 and l[0]["modeloNome"] == "Decisão Cível" and l[0]["lembrar"] is False, l
+    assert not lanc(), "o modelo lembrado não pode ser usado sem perguntar"
+    txt = pg.evaluate(f"{SH}.querySelector('.sv').innerText"); assert "da última vez você usou “Decisão Cível”" in txt and "Usar o mesmo da última vez: Decisão Cível" in txt and "Decisão - Saneamento" in txt, txt
+    pg.evaluate(f"{SH}.querySelector('button[data-mesmo]').click()"); pg.wait_for_timeout(900)
+    l = lanc(); assert len(l) == 1 and l[0]["modeloNome"] == "Decisão Cível", l
+    cfg(INFO(modelos=MOD, lembrado="Decisão Cível")); clicar("button.p"); pg.wait_for_timeout(500); escolhe_serv(0); pg.wait_for_timeout(700)
+    pg.evaluate(f"[...{SH}.querySelectorAll('.lm button')].find(b=>b.textContent.startsWith('Decisão - Saneamento')).click()"); clicar(".go"); pg.wait_for_timeout(900)
+    l = lanc(); assert len(l) == 1 and l[0]["modeloNome"] == "Decisão - Saneamento" and l[0]["lembrar"] is True, l
     # S4) “Escolher o modelo” marcado: pergunta mesmo com Padrão e com escolha lembrada; filtro da lista; Voltar volta à serventia
     cfg(INFO(padrao="Decisão Padrão", lembrado="Decisão Cível", modelos=MOD + [{"nome": "Decisão Padrão", "tipo": "Decisão", "canon": "Decisão"}]))
     clicar("button.p"); pg.wait_for_timeout(500)

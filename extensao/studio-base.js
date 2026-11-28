@@ -1252,6 +1252,7 @@
       svLP.innerHTML = ""; const tipo = info?.tipo || "";
       const t = document.createElement("b"); t.textContent = "Qual modelo do Projudi usar?"; svLP.appendChild(t);
       const p = document.createElement("div"); p.className = "nota"; p.textContent = (nomeSv ? nomeSv + " · " : "") + (tipo ? "Ato: " + tipo + " " : "") + (aviso ? "— " + aviso : (info?.capturado ? "" : "— a extensão ainda não leu os seus modelos desta serventia: digite o nome do modelo (igual ao do Projudi) ou abra “Modelos do Projudi” para lê-los.")); svLP.appendChild(p);
+      if (info?.lembrado) { const rep = document.createElement("button"); rep.type = "button"; rep.className = "s"; rep.setAttribute("data-mesmo", "1"); rep.textContent = "Usar o mesmo da última vez: " + info.lembrado; rep.onclick = () => { svLP.style.display = "none"; ok({ nome: info.lembrado, lembrar: true }); }; svLP.appendChild(rep); const ou = document.createElement("div"); ou.className = "nota"; ou.textContent = "ou escolha outro modelo:"; svLP.appendChild(ou); }
       const busca = document.createElement("input"); busca.type = "text"; busca.placeholder = "Filtrar ou digitar o nome do modelo…"; svLP.appendChild(busca);
       const lista = document.createElement("div"); lista.className = "lm"; svLP.appendChild(lista);
       const base = info?.modelos || [], doTipo = base.filter((x) => x.canon === tipo), fonte = doTipo.length ? doTipo : base;
@@ -1307,9 +1308,9 @@
         modeloNome = ""; lembrar = false; infoModelos = null;
         try { infoModelos = await chrome.runtime.sendMessage({ acao: "lancar-modelos", serventia: nomeSv, serventiaUrl, texto: texto2.slice(0, 4000), tituloAto: rotulo }); } catch (e) { /* sem a lista: tenta o padrão */ }
         if (infoModelos?.ok && infoModelos.tipo) {
-          if (!querEscolher && infoModelos.lembrado) modeloNome = infoModelos.lembrado;
-          else if (querEscolher || (infoModelos.capturado && !infoModelos.padrao)) {
-            const e = await escolherModelo({ info: infoModelos, nomeSv, aviso: !querEscolher && infoModelos.capturado ? `não achei “${infoModelos.tipo} Padrão” entre os seus modelos.` : "" });
+          // modelo já usado antes NUNCA vai sozinho: o usuário gosta de trocar, então pergunta sempre (com um botão para repetir o mesmo)
+          if (querEscolher || infoModelos.lembrado || (infoModelos.capturado && !infoModelos.padrao)) {
+            const e = await escolherModelo({ info: infoModelos, nomeSv, aviso: infoModelos.lembrado ? `da última vez você usou “${infoModelos.lembrado}”.` : !querEscolher && infoModelos.capturado ? `não achei “${infoModelos.tipo} Padrão” entre os seus modelos.` : "" });
             if (e === "voltar") { if (sv?.serventias?.length) continue etapa; }
             else if (!e) return;
             else { modeloNome = e.nome; lembrar = e.lembrar; }

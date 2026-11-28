@@ -470,3 +470,7 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 - Código: `lancar-projudi.js` (`lpModelosDisponiveis`, `lpLembrarModelo`; `lancarNoProjudi` aceita `modeloNome` e `lembrar`), `background.js` (`lancar-modelos`, `abrir-pagina-ext` só para `modelos.html`), `studio-base.js` (`escolherModelo`, passos serventia → modelo, nova tentativa).
 - Fonte da lista: os modelos que o usuário já leu em "Modelos do Projudi" (`chrome.storage.local.modelos`); não lê a janela "Busca de Modelo" para listar (não testado no Projudi real). A escolha vale pelo NOME do modelo, achado pela busca por nome que já existia.
 - Testes: `tests/e2e_lancar_escolher_modelo.py` (janelinha, 6 cenários) e `tests/e2e_lancar_projudi_fluxo.py` (cenários D/E/F: modelo escolhido, lembrado, inexistente, lista).
+
+## Extensão 5.4.5 (28/11/2026) — modelo lembrado NUNCA vai sozinho
+- Pedido do usuário: o usuário gosta de trocar de modelo; não pode haver envio automático com o modelo salvo. Agora, havendo modelo lembrado (serventia + tipo), a janelinha SEMPRE pergunta: botão "Usar o mesmo da última vez: <modelo>" no alto e, abaixo, a lista/filtro para escolher outro (a escolha nova passa a ser a lembrada). Quem só tem o "<Tipo> Padrão" (sem modelo lembrado) segue como antes, sem pergunta; a caixa "Escolher o modelo do Projudi" força a pergunta mesmo assim. Se o usuário quiser perguntar SEMPRE (inclusive com o Padrão), basta tirar essa exceção em `studio-base.js` (condição de `escolherModelo`).
+- Teste: `tests/e2e_lancar_escolher_modelo.py` (cenário S3).
