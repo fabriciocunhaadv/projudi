@@ -1253,6 +1253,7 @@
       const t = document.createElement("b"); t.textContent = "Qual modelo do Projudi usar?"; svLP.appendChild(t);
       const p = document.createElement("div"); p.className = "nota"; p.textContent = (nomeSv ? nomeSv + " · " : "") + (tipo ? "Ato: " + tipo + " " : "") + (aviso ? "— " + aviso : (info?.capturado ? "" : "— a extensão ainda não leu os seus modelos desta serventia: digite o nome do modelo (igual ao do Projudi) ou abra “Modelos do Projudi” para lê-los.")); svLP.appendChild(p);
       if (info?.lembrado) { const rep = document.createElement("button"); rep.type = "button"; rep.className = "s"; rep.setAttribute("data-mesmo", "1"); rep.textContent = "Usar o mesmo da última vez: " + info.lembrado; rep.onclick = () => { svLP.style.display = "none"; ok({ nome: info.lembrado, lembrar: true }); }; svLP.appendChild(rep); const ou = document.createElement("div"); ou.className = "nota"; ou.textContent = "ou escolha outro modelo:"; svLP.appendChild(ou); }
+      if (info?.padrao && info.padrao !== info.lembrado || (!info?.capturado && !info?.lembrado && tipo)) { const pd = document.createElement("button"); pd.type = "button"; pd.setAttribute("data-padrao", "1"); pd.textContent = info?.padrao ? `Usar “${info.padrao}”` : `Usar “${tipo} Padrão” (o padrão do Projudi)`; pd.onclick = () => { svLP.style.display = "none"; ok({ nome: info?.padrao || "", lembrar: false }); }; svLP.appendChild(pd); if (!info?.lembrado) { const ou2 = document.createElement("div"); ou2.className = "nota"; ou2.textContent = "ou escolha outro modelo:"; svLP.appendChild(ou2); } }
       const busca = document.createElement("input"); busca.type = "text"; busca.placeholder = "Filtrar ou digitar o nome do modelo…"; svLP.appendChild(busca);
       const lista = document.createElement("div"); lista.className = "lm"; svLP.appendChild(lista);
       const base = info?.modelos || [], doTipo = base.filter((x) => x.canon === tipo), fonte = doTipo.length ? doTipo : base;
@@ -1288,7 +1289,6 @@
       // em qual serventia do Projudi lançar? (só as que não estão ocultas na extensão); a última escolhida já vem marcada
       const hRes = painelResultado(), rotulo = hRes ? texto(hRes.parentElement).replace(/Resultado\s*&\s*An[aá]lise/i, "").trim().slice(0, 60) : "";      // rótulo do card (ex.: DECISÃO INTERLOCUTÓRIA)
       let serventiaUrl = "", nomeSv = "", modeloNome = "", lembrar = false, infoModelos = null, sv = null;
-      let querEscolher = false; try { querEscolher = !!(await chrome.storage.sync.get({ lancar_sempre_perguntar: false })).lancar_sempre_perguntar; } catch (e) { /* sem sync */ }
       try { sv = await chrome.runtime.sendMessage({ acao: "lancar-serventias", processo }); } catch (e) { /* sem lista: usa a serventia do processo, se a extensão a conhecer */ }
       etapa: for (;;) {
         // passo 1: a serventia
@@ -1296,8 +1296,6 @@
           const esc = await new Promise((ok) => {
             svLP.innerHTML = ""; const t = document.createElement("b"); t.textContent = "Lançar em qual serventia do Projudi?"; svLP.appendChild(t);
             for (const x of sv.serventias) { const b = document.createElement("button"); b.type = "button"; b.textContent = x.serventia + (x.perfil ? " — " + x.perfil : ""); if (x.url === sv.sugerida) b.className = "s"; b.onclick = () => { svLP.style.display = "none"; ok({ url: x.url, nome: x.serventia }); }; svLP.appendChild(b); }
-            const lab = document.createElement("label"), ck = document.createElement("input"); ck.type = "checkbox"; ck.checked = querEscolher; ck.onchange = () => { querEscolher = ck.checked; try { chrome.storage.sync.set({ lancar_sempre_perguntar: querEscolher }); } catch (e) { /* sem sync */ } };
-            lab.appendChild(ck); lab.appendChild(document.createTextNode(" Escolher o modelo do Projudi (não usar o padrão nem o lembrado)")); lab.title = "Quando marcado, o botão sempre pergunta qual dos SEUS modelos usar."; svLP.appendChild(lab);
             const c = document.createElement("button"); c.type = "button"; c.className = "c"; c.textContent = "Cancelar"; c.onclick = () => { svLP.style.display = "none"; ok(null); }; svLP.appendChild(c);
             svLP.style.display = "flex";
           });
@@ -1308,9 +1306,9 @@
         modeloNome = ""; lembrar = false; infoModelos = null;
         try { infoModelos = await chrome.runtime.sendMessage({ acao: "lancar-modelos", serventia: nomeSv, serventiaUrl, texto: texto2.slice(0, 4000), tituloAto: rotulo }); } catch (e) { /* sem a lista: tenta o padrão */ }
         if (infoModelos?.ok && infoModelos.tipo) {
-          // modelo já usado antes NUNCA vai sozinho: o usuário gosta de trocar, então pergunta sempre (com um botão para repetir o mesmo)
-          if (querEscolher || infoModelos.lembrado || (infoModelos.capturado && !infoModelos.padrao)) {
-            const e = await escolherModelo({ info: infoModelos, nomeSv, aviso: infoModelos.lembrado ? `da última vez você usou “${infoModelos.lembrado}”.` : !querEscolher && infoModelos.capturado ? `não achei “${infoModelos.tipo} Padrão” entre os seus modelos.` : "" });
+          // o usuário gosta de trocar de modelo: NUNCA vai sozinho; pergunta sempre (com botões para repetir o da última vez ou usar o padrão)
+          {
+            const e = await escolherModelo({ info: infoModelos, nomeSv, aviso: infoModelos.lembrado ? `da última vez você usou “${infoModelos.lembrado}”.` : infoModelos.capturado && !infoModelos.padrao ? `não achei “${infoModelos.tipo} Padrão” entre os seus modelos.` : "" });
             if (e === "voltar") { if (sv?.serventias?.length) continue etapa; }
             else if (!e) return;
             else { modeloNome = e.nome; lembrar = e.lembrar; }

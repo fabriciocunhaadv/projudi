@@ -1,4 +1,4 @@
-"""Botão “Lançar no Projudi”, 2º passo: o MODELO do próprio usuário. Quem tem “<Tipo> Padrão” segue como antes (sem pergunta); quem não tem escolhe na lista dos seus modelos (ou digita);
+"""Botão “Lançar no Projudi”, 2º passo: o MODELO do próprio usuário. SEMPRE pergunta (botões “usar o mesmo da última vez” e “usar o padrão”, lista dos seus modelos, ou nome digitado);
 a escolha lembrada vale por serventia + tipo, mas NUNCA vai sozinha: sempre pergunta (botão “usar o mesmo”); “Escolher o modelo” força a pergunta; se o Padrão não existir no Projudi, pergunta e tenta de novo; Voltar e Cancelar."""
 import glob
 from pathlib import Path
@@ -25,11 +25,13 @@ with sync_playwright() as p:
     lanc = lambda: pg.evaluate("window.__msgs.filter(x=>x.acao==='lancar-projudi')")
     escolhe_serv = lambda n=0: pg.evaluate(f"{SH}.querySelectorAll('.sv button')[{n}].click()")
     MOD = [{"nome": "Decisão Cível", "tipo": "Decisão", "canon": "Decisão"}, {"nome": "Decisão - Saneamento", "tipo": "Decisão", "canon": "Decisão"}, {"nome": "Despacho Cível", "tipo": "Despacho", "canon": "Despacho"}]
-    # S1) tem “Decisão Padrão”: não pergunta; lança como antes (sem modeloNome)
+    # S1) tem “Decisão Padrão”: pergunta MESMO ASSIM (o usuário gosta de trocar), com um botão para usar o padrão
     cfg(INFO(padrao="Decisão Padrão", modelos=MOD + [{"nome": "Decisão Padrão", "tipo": "Decisão", "canon": "Decisão"}]))
     clicar("button.p"); pg.wait_for_timeout(500); escolhe_serv(0); pg.wait_for_timeout(900)
-    l = lanc(); assert len(l) == 1 and l[0]["modeloNome"] == "" and l[0]["serventiaUrl"].endswith("/A"), l
-    assert "Qual modelo" not in pg.evaluate(f"{SH}.querySelector('.sv').innerText"), "quem tem o Padrão não é perguntado"
+    assert not lanc(), "não pode lançar sem perguntar, nem com o Padrão"
+    assert "Qual modelo do Projudi usar?" in pg.evaluate(f"{SH}.querySelector('.sv').innerText") and pg.evaluate(f"!!{SH}.querySelector('button[data-padrao]')")
+    pg.evaluate(f"{SH}.querySelector('button[data-padrao]').click()"); pg.wait_for_timeout(900)
+    l = lanc(); assert len(l) == 1 and l[0]["modeloNome"] == "Decisão Padrão" and l[0]["serventiaUrl"].endswith("/A"), l
     # S2) não tem o Padrão (lista lida): pergunta; só aparecem os modelos do tipo; escolhe e lembra
     cfg(INFO(modelos=MOD)); clicar("button.p"); pg.wait_for_timeout(500); escolhe_serv(0); pg.wait_for_timeout(700)
     txt = pg.evaluate(f"{SH}.querySelector('.sv').innerText"); print(txt.replace("\n", " | "))
@@ -47,23 +49,21 @@ with sync_playwright() as p:
     cfg(INFO(modelos=MOD, lembrado="Decisão Cível")); clicar("button.p"); pg.wait_for_timeout(500); escolhe_serv(0); pg.wait_for_timeout(700)
     pg.evaluate(f"[...{SH}.querySelectorAll('.lm button')].find(b=>b.textContent.startsWith('Decisão - Saneamento')).click()"); clicar(".go"); pg.wait_for_timeout(900)
     l = lanc(); assert len(l) == 1 and l[0]["modeloNome"] == "Decisão - Saneamento" and l[0]["lembrar"] is True, l
-    # S4) “Escolher o modelo” marcado: pergunta mesmo com Padrão e com escolha lembrada; filtro da lista; Voltar volta à serventia
+    # S4) filtro da lista; Voltar volta à serventia; Cancelar não lança nada
     cfg(INFO(padrao="Decisão Padrão", lembrado="Decisão Cível", modelos=MOD + [{"nome": "Decisão Padrão", "tipo": "Decisão", "canon": "Decisão"}]))
-    clicar("button.p"); pg.wait_for_timeout(500)
-    pg.evaluate(f"{SH}.querySelector('.sv input[type=checkbox]').click()"); escolhe_serv(1); pg.wait_for_timeout(700)
+    clicar("button.p"); pg.wait_for_timeout(500); escolhe_serv(1); pg.wait_for_timeout(700)
     assert "Qual modelo do Projudi usar?" in pg.evaluate(f"{SH}.querySelector('.sv').innerText")
-    assert pg.evaluate("window.__sync.lancar_sempre_perguntar") is True, "a preferência fica guardada"
     pg.evaluate(f"(()=>{{const i={SH}.querySelector('.sv input[type=text]'); i.value='sanea'; i.dispatchEvent(new Event('input'));}})()"); pg.wait_for_timeout(200)
     nomes = pg.evaluate(f"[...{SH}.querySelectorAll('.lm button')].map(b=>b.textContent)"); assert len(nomes) == 1 and nomes[0].startswith("Decisão - Saneamento"), nomes
     pg.evaluate(f"[...{SH}.querySelectorAll('.sv button')].find(b=>b.textContent==='Voltar').click()"); pg.wait_for_timeout(700)
     assert "Lançar em qual serventia" in pg.evaluate(f"{SH}.querySelector('.sv').innerText"), "Voltar leva à escolha da serventia"
-    assert pg.evaluate(f"{SH}.querySelector('.sv input[type=checkbox]').checked") is True
     escolhe_serv(0); pg.wait_for_timeout(700)
     clicar(".sv .c"); pg.wait_for_timeout(500); assert not lanc(), "Cancelar no passo do modelo não lança nada"
-    pg.evaluate("window.__sync.lancar_sempre_perguntar = false")
-    # S5) lista nunca lida e o Padrão não existe no Projudi: tenta, falha no passo “modelo”, pergunta (digitando o nome) e tenta de novo
+    # S5) lista nunca lida: pergunta (botão do padrão ou nome digitado); o Padrão não existe no Projudi: falha no passo “modelo”, pergunta de novo e tenta com o nome digitado
     cfg(INFO(capturado=False, modelos=[]), [{"ok": False, "erro": "a busca não trouxe nenhum modelo chamado “Decisão Padrão”", "passo": "modelo"}, {"ok": True, "tipo": "Decisão", "modelo": "Minha decisão"}])
     clicar("button.p"); pg.wait_for_timeout(500); escolhe_serv(0); pg.wait_for_timeout(900)
+    assert not lanc() and "o padrão do Projudi" in pg.evaluate(f"{SH}.querySelector('button[data-padrao]').textContent")
+    pg.evaluate(f"{SH}.querySelector('button[data-padrao]').click()"); pg.wait_for_timeout(1200)
     txt = pg.evaluate(f"{SH}.querySelector('.sv').innerText"); assert "Qual modelo do Projudi usar?" in txt and "não tem o modelo" in txt, txt
     assert pg.evaluate(f"{SH}.querySelector('.go').disabled") is True, "sem escolha nem texto digitado, o botão fica desligado"
     pg.evaluate(f"(()=>{{const i={SH}.querySelector('.sv input[type=text]'); i.value='Minha decisão'; i.dispatchEvent(new Event('input'));}})()"); pg.wait_for_timeout(200)
@@ -71,9 +71,10 @@ with sync_playwright() as p:
     clicar(".go"); pg.wait_for_timeout(1200)
     l = lanc(); assert len(l) == 2 and l[0]["modeloNome"] == "" and l[1]["modeloNome"] == "Minha decisão" and l[1]["lembrar"] is True, l
     assert "Pronto" in pg.evaluate(f"{SH}.querySelector('.r').innerText"), pg.evaluate(f"{SH}.querySelector('.r').innerText")
-    # S6) Padrão que falha por outro motivo (passo “editor”): não pergunta modelo
+    # S6) falha por outro motivo (passo “editor”): não pergunta o modelo de novo
     cfg(INFO(padrao="Decisão Padrão", modelos=MOD), [{"ok": False, "erro": "o texto não apareceu no editor", "passo": "editor"}])
-    clicar("button.p"); pg.wait_for_timeout(500); escolhe_serv(0); pg.wait_for_timeout(900)
+    clicar("button.p"); pg.wait_for_timeout(500); escolhe_serv(0); pg.wait_for_timeout(700)
+    pg.evaluate(f"{SH}.querySelector('button[data-padrao]').click()"); pg.wait_for_timeout(900)
     assert len(lanc()) == 1 and "Não deu certo" in pg.evaluate(f"{SH}.querySelector('.r').innerText")
     b.close()
 print("OK")

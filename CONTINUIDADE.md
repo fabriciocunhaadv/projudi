@@ -474,3 +474,8 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 ## Extensão 5.4.5 (28/11/2026) — modelo lembrado NUNCA vai sozinho
 - Pedido do usuário: o usuário gosta de trocar de modelo; não pode haver envio automático com o modelo salvo. Agora, havendo modelo lembrado (serventia + tipo), a janelinha SEMPRE pergunta: botão "Usar o mesmo da última vez: <modelo>" no alto e, abaixo, a lista/filtro para escolher outro (a escolha nova passa a ser a lembrada). Quem só tem o "<Tipo> Padrão" (sem modelo lembrado) segue como antes, sem pergunta; a caixa "Escolher o modelo do Projudi" força a pergunta mesmo assim. Se o usuário quiser perguntar SEMPRE (inclusive com o Padrão), basta tirar essa exceção em `studio-base.js` (condição de `escolherModelo`).
 - Teste: `tests/e2e_lancar_escolher_modelo.py` (cenário S3).
+
+## Extensão 5.4.6 (28/11/2026) — o "Lançar no Projudi" SEMPRE pergunta o modelo
+- Decisão do usuário: nunca enviar sozinho, nem com o "<Tipo> Padrão" nem com o modelo lembrado. Depois da serventia, a janelinha "Qual modelo do Projudi usar?" sempre abre, com: botão "Usar o mesmo da última vez: X" (se houver), botão "Usar “Decisão Padrão”" (ou "o padrão do Projudi", se a lista nunca foi lida), lista/filtro dos modelos do tipo e campo para digitar o nome. Voltar e Cancelar. A caixa "Escolher o modelo" foi removida (não faz mais sentido). Se não for possível identificar o tipo do ato (sem título), segue sem a pergunta e o erro de tipo aparece como antes.
+- Se o modelo escolhido/padrão não existir no Projudi (passo "modelo"), pergunta de novo e tenta outra vez.
+- Testes: `tests/e2e_lancar_escolher_modelo.py` (S1–S6) e `tests/e2e_lancar_escolher_serventia.py` (stub atualizado).
