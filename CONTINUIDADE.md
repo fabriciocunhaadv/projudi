@@ -486,3 +486,9 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 - Correção 2 (`prompts-studio.js`, novo): `listaDePromptsDoStudio/preencherListaDePrompts` leem do Studio aberto (pedido com nome vazio → o app devolve os títulos) e guardam a última lista (`studio_prompts_lista`, chrome.storage.local). Campos "Prompt no Studio" viraram caixa com lista (datalist `dlPrompts`) mas ainda aceitam digitação: Painel Plus → Minhas serventias (com botão "↻ Atualizar prompts do Studio" e aviso da fonte), painel completo e Inicie aqui. O prompt do Agaia continua texto livre.
 - Studio (`App.tsx`): a resposta de títulos subiu de 80 para 300 (precisa de "Pode publicar").
 - Testes: `tests/e2e_prompt_novo.py`, `tests/e2e_prompts_lista.py`; passam também `e2e_prompt_civil`, `e2e_studio_duas_etapas`, `e2e_studio_lupa`, `e2e_esteira_escolher_prompt`, `e2e_painel_plus`, `e2e_inicie_aqui`, `e2e_extensao`.
+
+## Extensão 5.4.8 (28/11/2026) — "Lupa do Assessor" para quem o Studio marcou como assessor
+- O Studio publica `data-assessor-funcao` (assessor | estagiario) ao lado de `data-assessor-perfil`; `studio-base.js` guarda `studio_perfil = {perfil, funcao, ts}`.
+- Regra (igual à do Studio): magistrado e super admin → "Lupa do Magistrado" (magistrado vence qualquer marcação); `funcao = assessor` → "Lupa do Assessor" (mesmos recursos, outra descrição); estagiário e sem marcação → nenhuma Lupa.
+- `iniciar.js` (`podeLupa`, `nomeLupa`, `descLupa`), `painel.js` (rótulo do rádio), `esteira.js` (opção "Lupa" do cadastro da fila: renomeia para assessor; some para estagiário/sem direito quando o perfil é conhecido). `studio-base.js` acha o modal por `/Lupa do (Magistrado|Assessor)/` e o botão do menu por id.
+- Teste: `tests/e2e_inicie_aqui.py` (cenários assessor/estagiário/sem marcação/juiz marcado). Pacote: `publicacao/projudi-extensao-5.4.8.zip` (precisa ser enviado à loja).

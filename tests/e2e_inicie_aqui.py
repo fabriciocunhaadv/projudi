@@ -140,6 +140,19 @@ with sync_playwright() as p:
     pg = abrir("iniciar.html"); pg.click("[data-acao=continuar]"); pg.click("[data-acao=continuar]"); pg.click("[data-acao=continuar]")
     ok(pg.locator("[data-testid=iniciar-modo-lupa]").count() == 1 and pg.locator("[data-testid=iniciar-modo-studio].sel").count() == 1, "super admin: a Lupa aparece e a Análise principal continua a escolha padrão")
     pg.close()
+    # ---- função marcada no Studio: assessor vê a "Lupa do Assessor"; estagiário e juiz marcado ----
+    def passo4(perfil, funcao):
+        sw.evaluate("([e, pf, fn]) => chrome.storage.local.set({ estado: e, studio_perfil: { perfil: pf, funcao: fn, ts: Date.now() } })", [est2, perfil, funcao]); sw.evaluate("() => chrome.storage.local.remove(['iniciar_job','iniciar_modo'])")
+        g = abrir("iniciar.html"); g.click("[data-acao=continuar]"); g.click("[data-acao=continuar]"); g.click("[data-acao=continuar]"); return g
+    pg = passo4("assessor", "assessor")
+    t = pg.inner_text("[data-testid=iniciar-modo-lupa]") if pg.locator("[data-testid=iniciar-modo-lupa]").count() else ""
+    ok("Lupa do Assessor" in t and "estagiários" in t and "Magistrado" not in t, "assessor marcado: aparece a Lupa do Assessor (com a descrição dos estagiários)")
+    ok("Recomendado" not in t and pg.locator("[data-testid=iniciar-modo-studio].sel").count() == 1, "assessor marcado: a Análise principal segue como padrão")
+    pg.click("[data-testid=iniciar-modo-lupa]"); ok("Lupa do Assessor" in pg.inner_text("[data-testid=iniciar-destino]"), "o destino cita a Lupa do Assessor")
+    pg.close()
+    pg = passo4("assessor", "estagiario"); ok(pg.locator("[data-testid=iniciar-modo-lupa]").count() == 0, "estagiário (marcado): nenhuma Lupa"); pg.close()
+    pg = passo4("assessor", ""); ok(pg.locator("[data-testid=iniciar-modo-lupa]").count() == 0, "sem marcação: nenhuma Lupa (como antes)"); pg.close()
+    pg = passo4("magistrado", "assessor"); t = pg.inner_text("[data-testid=iniciar-modo-lupa]"); ok("Lupa do Magistrado" in t and "Assessor" not in t, "juiz que também foi marcado: vale a Lupa do Magistrado"); pg.close()
     # ---- painel completo intacto ----
     pg = abrir("painel.html", spy=False); pg.wait_for_selector("#enviarAgaia", timeout=15000); ok(pg.locator("#baixarLote").count() == 1 and "Resumo por serventia" in pg.inner_text("#conteudo"), "o painel completo continua igual")
     ctx.close()

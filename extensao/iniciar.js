@@ -11,8 +11,12 @@ const cidade = (s) => { const p = String(s || "").split(/\s+-\s+/); return p.len
 const chaveProc = (p) => String(p).replace(/\D/g, "").slice(0, 13) || p;
 const dig = (n) => Number(n || 0).toLocaleString("pt-BR");
 
-let estado = null, ocultas = { servs: [], cargos: [] }, automacao = {}, sit = {}, job = null, perfilStudio = "";      // perfilStudio: "magistrado" | "assessor" | "" (o Studio informa quando é aberto)
-const podeLupa = () => perfilStudio === "magistrado" || perfilStudio === "superadmin";      // o super admin vê tudo
+let estado = null, ocultas = { servs: [], cargos: [] }, automacao = {}, sit = {}, job = null, perfilStudio = "", funcaoStudio = "";      // perfilStudio: "magistrado" | "assessor" | "" (o Studio informa quando é aberto)
+// Lupa: magistrado e super admin veem a "Lupa do Magistrado"; quem o administrador/magistrado marcou como ASSESSOR vê a "Lupa do Assessor" (mesmos recursos); estagiário e demais, nenhuma.
+const lupaDoMagistrado = () => perfilStudio === "magistrado" || perfilStudio === "superadmin";
+const podeLupa = () => lupaDoMagistrado() || funcaoStudio === "assessor";
+const nomeLupa = () => (lupaDoMagistrado() || funcaoStudio !== "assessor" ? "Lupa do Magistrado" : "Lupa do Assessor");
+const descLupa = () => (lupaDoMagistrado() || funcaoStudio !== "assessor" ? "Confere a minuta que o assessor já escreveu contra os autos." : "Confira e corrija as minutas dos estagiários contra os autos antes de seguirem para o magistrado.");
 let passo = 1, modo = "studio", verTodas = false, verOcultas = false, aviso = "", ocupado = false;
 // passo 3 (escolher os processos): o que o usuário desmarcou, filtros e opções do passo 4
 let excl = new Set(), incluirFeitos = false, filtroTexto = "", selSit = { naoAnalisadas: true, preAnalisadas: true }, iaId = "chatgpt", entrada = "pdf";
@@ -62,7 +66,7 @@ async function carregar() {
   ocultas = { servs: [], cargos: [], ...((await chrome.storage.sync.get({ ocultas: {} })).ocultas) };
   automacao = (await chrome.storage.sync.get("automacao")).automacao || {};
   estado = deduplicar((await chrome.storage.local.get("estado")).estado);
-  perfilStudio = (await chrome.storage.local.get("studio_perfil")).studio_perfil?.perfil || "";
+  { const sp = (await chrome.storage.local.get("studio_perfil")).studio_perfil || {}; perfilStudio = sp.perfil || ""; funcaoStudio = sp.funcao || ""; }
   const guardado = (await chrome.storage.local.get("iniciar_modo")).iniciar_modo;
   modo = guardado === "lupa" && !podeLupa() ? "studio" : [...MODOS_STUDIO, "agaia", "pdf"].includes(guardado) ? guardado : (perfilStudio === "magistrado" ? "lupa" : "studio");      // a Lupa só existe para magistrado (perfil do Studio)
   entrada = ((await chrome.storage.sync.get("esteiraConfig")).esteiraConfig || {}).entrada || "pdf";
@@ -142,7 +146,7 @@ function telaPasso3() {      // escolher QUAIS processos serão enviados (pré-a
 
 const DESTINOS = {
   studio: "As minutas aparecem no Histórico do Studio, uma de cada vez.",
-  lupa: "O resultado aparece na lista de auditorias da Lupa do Magistrado, no Studio.",
+  lupa: () => `O resultado aparece na lista de auditorias da ${nomeLupa()}, no Studio.`,
   turbo: "O Studio gera pela Análise Turbo (módulo independente) e a minuta aparece no Histórico.",
   ia: "A minuta é feita na IA externa que você escolher e volta para o Histórico do Studio.",
   agaia: "A esteira abre cada processo no Agaia, executa o prompt de lá e lança a minuta no Histórico do Studio.",
@@ -154,7 +158,7 @@ function telaPasso4() {      // o que fazer com eles, e PARA ONDE vai
   const mag = perfilStudio === "magistrado", sel = escolhidos(), nPre = sel.filter((p) => p.tipo === "preAnalisadas").length;
   const card = ([k, ic, t, d, rec, off, motivo]) => `<button class="opt ${modo === k ? "sel" : ""} ${off ? "off" : ""}" data-modo="${k}" data-testid="iniciar-modo-${k}" ${off ? "disabled" : ""}>${rec ? '<span class="rec">Recomendado</span>' : ""}<div class="ic">${ic}</div><b>${t}</b><p>${d}</p>${off ? `<p class="mot">${motivo}</p>` : ""}</button>`;
   const noStudio = [
-    ...(podeLupa() ? [["lupa", "🔎", "Lupa do Magistrado", "Confere a minuta que o assessor já escreveu contra os autos.", mag, nPre === 0, "Marque ao menos um processo pré-analisado no passo anterior."]] : []),
+    ...(podeLupa() ? [["lupa", "🔎", nomeLupa(), descLupa(), mag, nPre === 0, "Marque ao menos um processo pré-analisado no passo anterior."]] : []),
     ["studio", "✨", "Análise principal", "Baixa o PDF com OCR e o Studio escreve a minuta (Gerar Minuta Judicial).", !mag, false, ""],
     ["turbo", "⚡", "Análise Turbo", "Módulo Turbo independente: anexa o PDF com OCR, detecta o tipo sozinho e gera.", false, false, ""],
     ["ia", "🌐", "IA externa", "Usa o ChatGPT, Gemini, Claude ou IA do Jusbrasil: a extensão anexa o PDF, cola o prompt e traz a minuta.", false, false, ""]];
@@ -170,20 +174,20 @@ function telaPasso4() {      // o que fazer com eles, e PARA ONDE vai
   return moldura("Passo 4 de 6 · O que fazer com eles?", `Você marcou <b>${dig(sel.length)}</b> processo${sel.length === 1 ? "" : "s"}. Escolha como analisar e <b>para onde</b> o resultado vai.`,
     `<h3 class="gh">Analisar no Studio <small>(baixa o PDF com OCR e envia)</small></h3><div class="opts">${noStudio.map(card).join("")}</div>` +
     `<h3 class="gh">Outras saídas</h3><div class="opts">${fora.map(card).join("")}</div>` +
-    `<div class="line dest" data-testid="iniciar-destino">📍 <span><b>Para onde vai:</b> ${DESTINOS[modo]}</span></div>` + lupaAviso + iaExtra + entradaExtra +
+    `<div class="line dest" data-testid="iniciar-destino">📍 <span><b>Para onde vai:</b> ${typeof DESTINOS[modo] === "function" ? DESTINOS[modo]() : DESTINOS[modo]}</span></div>` + lupaAviso + iaExtra + entradaExtra +
     (campos ? `<div class="pr">${campos}</div>${agaiaAviso}<p style="font-size:13px;color:var(--mut)">${modo === "agaia" ? "" : "Já vem o prompt sugerido para cada serventia. Só mude se precisar."}</p>` : agaiaAviso));
 }
 
 function telaPasso5() {
   const fila = candidatos(), sel = escolhidos(), lig = servsEscolhidas(), nPre = fila.filter((p) => p.tipo === "preAnalisadas").length;
-  const oQue = { lupa: "🔎 Lupa do Magistrado", studio: "✨ Análise principal (Gerar Minuta Judicial)", turbo: "⚡ Análise Turbo", ia: `🌐 IA externa — ${SITES_IA[iaId]}`, agaia: "🤖 Enviar ao Agaia", pdf: "⬇ Só baixar os PDFs" }[modo];
+  const oQue = { lupa: "🔎 " + nomeLupa(), studio: "✨ Análise principal (Gerar Minuta Judicial)", turbo: "⚡ Análise Turbo", ia: `🌐 IA externa — ${SITES_IA[iaId]}`, agaia: "🤖 Enviar ao Agaia", pdf: "⬇ Só baixar os PDFs" }[modo];
   const prompts = [...new Set(lig.map((s) => (modo === "agaia" ? automacao[s.serventia]?.promptAgaia || promptDe(s.serventia) : promptDe(s.serventia)) || "(sem prompt)"))];
   const fora = sel.length - fila.length;
   return moldura("Passo 5 de 6 · Conferir e processar", "Está tudo certo? Confira o resumo e clique em Processar.",
     `<div class="rw"><span class="k">Serventias</span><span class="v">${lig.map((s) => esc(s.nome)).join(", ")}</span><button class="link" data-passo="2">Alterar</button></div>` +
     `<div class="rw"><span class="k">Processos</span><span class="v" data-testid="iniciar-qtd">${dig(fila.length)} (${dig(nPre)} pré-analisado${nPre === 1 ? "" : "s"} e ${dig(fila.length - nPre)} não analisado${fila.length - nPre === 1 ? "" : "s"})${fora > 0 ? ` · ${dig(fora)} marcado(s) ficam de fora (a Lupa só usa pré-analisados)` : ""}</span><button class="link" data-passo="3">Alterar</button></div>` +
     `<div class="rw"><span class="k">O que fazer</span><span class="v">${oQue}</span><button class="link" data-passo="4">Alterar</button></div>` +
-    `<div class="rw"><span class="k">Para onde vai</span><span class="v" data-testid="iniciar-destino-resumo">${DESTINOS[modo]}</span><button class="link" data-passo="4">Alterar</button></div>` +
+    `<div class="rw"><span class="k">Para onde vai</span><span class="v" data-testid="iniciar-destino-resumo">${typeof DESTINOS[modo] === "function" ? DESTINOS[modo]() : DESTINOS[modo]}</span><button class="link" data-passo="4">Alterar</button></div>` +
     (PRECISA_PROMPT.includes(modo) || modo === "agaia" ? `<div class="rw"><span class="k">Prompt</span><span class="v">${prompts.map(esc).join(" · ")}</span><button class="link" data-passo="4">Alterar</button></div>` : "") +
     `<div class="line">ℹ️ <span>Um processo de cada vez. Deixe o Chrome aberto e logado no Projudi. ${modo === "lupa" ? "Os resultados vão aparecendo na lista de auditorias da Lupa, no Studio." : modo === "pdf" ? "Os PDFs vão sendo baixados." : "As minutas vão aparecendo no Histórico do Studio."}</span></div>`,
     { continuar: `▶ Processar ${dig(fila.length)} processo${fila.length === 1 ? "" : "s"}`, pode: fila.length > 0 && !ocupado });
@@ -194,7 +198,7 @@ function telaPasso6() {
   const ESTADOS = { concluido: ["ok", "✔ Minuta pronta"], erro: ["e", "✖ Erro"], pulado: ["", "↷ Pulado"], analisando: ["run", "● Analisando…"], aguardando: ["", "Na fila"], baixado: ["ok", "✔ PDF baixado"], pausado: ["run", "⏸ Pausado"] };
   const lista = job.processos.map((p) => ({ p, e: sit[p]?.estado || "", erro: sit[p]?.erro || "" }));
   const fim = lista.filter((x) => ["concluido", "erro", "pulado", "baixado"].includes(x.e)).length, pct = lista.length ? Math.round((fim / lista.length) * 100) : 0;
-  const rot = { lupa: "Enviando as minutas à Lupa do Magistrado…", studio: "Enviando seus processos para o Studio…", turbo: "Enviando seus processos à Análise Turbo do Studio…", ia: "Enviando seus processos à IA externa…", agaia: "Enviando seus processos ao Agaia…", pdf: "Baixando os PDFs dos processos…" }[job.tipo];
+  const rot = { lupa: `Enviando as minutas à ${nomeLupa()}…`, studio: "Enviando seus processos para o Studio…", turbo: "Enviando seus processos à Análise Turbo do Studio…", ia: "Enviando seus processos à IA externa…", agaia: "Enviando seus processos ao Agaia…", pdf: "Baixando os PDFs dos processos…" }[job.tipo];
   const ordem = [...lista].sort((a, b) => ({ analisando: 0, pausado: 1, aguardando: 2, "": 3 }[a.e] ?? 4) - ({ analisando: 0, pausado: 1, aguardando: 2, "": 3 }[b.e] ?? 4)).slice(0, 7);
   return moldura(`⏳ ${rot}`, "Um de cada vez, na ordem de urgência. Você já pode abrir o Studio e ir lendo as minutas conforme ficam prontas.",
     `<div class="pb"><i style="width:${pct}%"></i></div><div style="display:flex;justify-content:space-between;color:var(--mut);font-size:13.5px"><span><b style="color:var(--fg)" data-testid="iniciar-feitos">${fim} de ${lista.length}</b> processos prontos</span><span>${job.tipo === "pdf" ? "os PDFs ficam salvos em Downloads" : ""}</span></div>` +
@@ -283,7 +287,7 @@ document.addEventListener("input", (e) => {      // filtro de texto do passo 3: 
   chrome.storage.onChanged.addListener(async (c, area) => {
     if (area === "local" && c.estado) { estado = deduplicar(c.estado.newValue); desenhar(); }
     if (area === "local" && Object.keys(c).some((k) => k === "baixados" || k === "iniciar_job" || k.startsWith("esteira_"))) { await carregarSituacao(); if (passo === 6 || passo === 1) desenhar(); }
-    if (area === "local" && c.studio_perfil) { perfilStudio = c.studio_perfil.newValue?.perfil || ""; if (!podeLupa() && modo === "lupa") modo = "studio"; desenhar(); }
+    if (area === "local" && c.studio_perfil) { perfilStudio = c.studio_perfil.newValue?.perfil || ""; funcaoStudio = c.studio_perfil.newValue?.funcao || ""; if (!podeLupa() && modo === "lupa") modo = "studio"; desenhar(); }
     if (area === "sync" && (c.ocultas || c.automacao)) { await carregar(); if (!document.activeElement || document.activeElement.tagName !== "INPUT") desenhar(); }
   });
   setInterval(() => { if (passo === 1 && estado?.status === "ok") desenhar(); }, 60000);      // "há X min" se atualiza sozinho

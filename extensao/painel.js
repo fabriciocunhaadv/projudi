@@ -152,7 +152,7 @@ function desenhar() {
       `<div class="opcoes"><b>3) Depois de baixar:</b><br>` +
       `<label><input type="checkbox" data-op="studio" ${opcoes.studio ? "checked" : ""}> <b>Iniciar a análise</b> de cada PDF no Studio, uma de cada vez, com o prompt da vara:</label>` +
       `<label class="radio"><input type="radio" name="modoStudio" data-modo="analise" ${opcoes.modo === "analise" ? "checked" : ""} ${opcoes.studio ? "" : "disabled"}> Análise dos processos (Gerar Minuta Judicial)</label>` +
-      `<label class="radio"><input type="radio" name="modoStudio" data-modo="lupa" ${opcoes.modo === "lupa" ? "checked" : ""} ${opcoes.studio ? "" : "disabled"}> Lupa do Magistrado <small>(pega a minuta do assessor em “Visualizar” das pré-analisadas, sobe os autos na Lupa e clica em Auditar)</small></label>` +
+      `<label class="radio"><input type="radio" name="modoStudio" data-modo="lupa" ${opcoes.modo === "lupa" ? "checked" : ""} ${opcoes.studio ? "" : "disabled"}> ${nomeLupa} <small>(pega a minuta do assessor em “Visualizar” das pré-analisadas, sobe os autos na Lupa e clica em Auditar)</small></label>` +
       `<label class="radio"><input type="radio" name="modoStudio" data-modo="turbo" ${opcoes.modo === "turbo" ? "checked" : ""} ${opcoes.studio ? "" : "disabled"}> ⚡ Análise Turbo <small>(Módulo Turbo Independente: anexa o PDF com OCR, Auto-detectar, e gera)</small></label>` +
       `<label class="radio"><input type="radio" name="modoStudio" data-modo="ia" ${opcoes.modo === "ia" ? "checked" : ""} ${opcoes.studio ? "" : "disabled"}> 🌐 IA externa <small>(a extensão anexa o PDF com OCR na IA escolhida, cola o prompt, espera a minuta e traz para o Histórico do Studio)</small></label>` +
       (opcoes.modo === "ia" ? `<div class="ia-ext"><label>IA: <select data-iaid ${opcoes.studio ? "" : "disabled"}>${Object.entries(SITES_IA).map(([k, v]) => `<option value="${k}" ${opcoes.iaId === k ? "selected" : ""}>${v.nome}</option>`).join("")}</select></label> <button type="button" data-ia-perm>Autorizar este site</button> <button type="button" data-ia-diag>Diagnosticar tela da IA</button> <small id="iaMsg">Entre na conta da IA nessa aba antes. O Studio cuida só do prompt e do Histórico.</small></div>` : "") +
@@ -218,12 +218,15 @@ function csv() {
   a.click();
 }
 
+let nomeLupa = "Lupa do Magistrado";      // assessor marcado no Studio vê "Lupa do Assessor"
+const nomeDaLupa = (sp) => (sp?.perfil === "magistrado" || sp?.perfil === "superadmin" || sp?.funcao !== "assessor" ? "Lupa do Magistrado" : "Lupa do Assessor");
 (async () => {
+  nomeLupa = nomeDaLupa((await chrome.storage.local.get("studio_perfil")).studio_perfil);
   ocultas = { servs: [], cargos: [], ...((await chrome.storage.sync.get({ ocultas: {} })).ocultas) };
   falhasLeitura = (await chrome.storage.local.get({ falhas: {} })).falhas;
   guardarEstado(deduplicar((await chrome.storage.local.get("estado")).estado));
   await carregarSituacao();
-  chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.estado) { guardarEstado(deduplicar(c.estado.newValue)); desenhar(); } });
+  chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && c.studio_perfil) { nomeLupa = nomeDaLupa(c.studio_perfil.newValue); desenhar(); } if (area === "local" && c.estado) { guardarEstado(deduplicar(c.estado.newValue)); desenhar(); } });
   chrome.storage.onChanged.addListener(async (c, area) => {      // andamento da fila/esteira: atualiza a coluna "Situação na automação"
     if (area === "local" && Object.keys(c).some((k) => k === "baixados" || k.startsWith("esteira_"))) { await carregarSituacao(); desenhar(); }
   });

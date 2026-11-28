@@ -522,6 +522,17 @@ async function carregarPrompts() {
   sel.innerHTML = '<option value="">— o prompt cadastrado para a serventia do processo —</option>' + lista.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
   if (atual && lista.includes(atual)) sel.value = atual; else if (lista.length === 1) sel.value = lista[0];
 }
+// Lupa no cadastro da fila: assessor marcado vê "Lupa do Assessor"; com o perfil conhecido e sem direito à Lupa (estagiário, usuário comum), a opção some.
+let nomeLupaImp = "Lupa do Magistrado";
+(async () => {
+  try {
+    const sp = (await chrome.storage.local.get("studio_perfil")).studio_perfil; if (!sp) return;
+    const mag = sp.perfil === "magistrado" || sp.perfil === "superadmin", ass = !mag && sp.funcao === "assessor", op = $("impModo").querySelector('option[value="lupa"]');
+    if (!op) return;
+    if (ass) { nomeLupaImp = "Lupa do Assessor"; op.textContent = "Lupa do Assessor (confere e corrige a minuta dos estagiários das pré-analisadas)"; }
+    else if (!mag) { op.hidden = true; op.disabled = true; }
+  } catch { /* sem storage */ }
+})();
 $("impModo").onchange = () => { $("impSeeuAjuda").hidden = $("impModo").value !== "agaiaseeu"; };
 $("impPromptRecarregar").onclick = () => void carregarPrompts();
 void carregarPrompts();
@@ -565,7 +576,7 @@ $("impArq").onchange = async () => {
     ja.add(proc); n++;
     if (modo === "lupa" && !minutaAssessor) msgs.push(`${proc}: entrou na fila, mas sem a minuta do assessor (${motivoMinuta})`);
   }
-  $("impMsg").textContent = (n ? `${n} processo(s) adicionados à fila (${{ analise: "Análise", lupa: "Lupa do Magistrado", turbo: "Análise Turbo", mesa: "Mesa de Audiência", agaiaseeu: "SEEU → Agaia" }[modo]}). ` : "Nenhum arquivo novo. ") + msgs.join(" | ");
+  $("impMsg").textContent = (n ? `${n} processo(s) adicionados à fila (${{ analise: "Análise", lupa: nomeLupaImp, turbo: "Análise Turbo", mesa: "Mesa de Audiência", agaiaseeu: "SEEU → Agaia" }[modo]}). ` : "Nenhum arquivo novo. ") + msgs.join(" | ");
   $("impArq").value = ""; passo();
 };
 $("limpar").onclick = async () => { await remover((await todos()).filter((i) => ["concluido", "pulado"].includes(i.estado)).map((i) => i.id)); desenhar(); };

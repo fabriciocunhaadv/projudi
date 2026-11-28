@@ -8,9 +8,9 @@
   // Só grava quando o app informa um perfil (não apaga ao sair da conta nem enquanto a página ainda carrega).
   try {
     if (window.top === window) {
-      const guardarPerfil = () => { const p = document.documentElement.dataset.assessorPerfil; if (p === "magistrado" || p === "assessor" || p === "superadmin") chrome.storage.local.set({ studio_perfil: { perfil: p, ts: Date.now() } }); };
+      const guardarPerfil = () => { const d = document.documentElement.dataset, p = d.assessorPerfil, f = d.assessorFuncao === "assessor" || d.assessorFuncao === "estagiario" ? d.assessorFuncao : ""; if (p === "magistrado" || p === "assessor" || p === "superadmin") chrome.storage.local.set({ studio_perfil: { perfil: p, funcao: f, ts: Date.now() } }); };
       guardarPerfil();
-      new MutationObserver(guardarPerfil).observe(document.documentElement, { attributes: true, attributeFilter: ["data-assessor-perfil"] });
+      new MutationObserver(guardarPerfil).observe(document.documentElement, { attributes: true, attributeFilter: ["data-assessor-perfil", "data-assessor-funcao"] });
     }
   } catch (e) { /* sem storage */ }
   const dorme = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -413,10 +413,10 @@
     if (textoAutos && textoAutos.length > 300000) textoAutos = textoAutos.slice(0, 150000) + "\n\n[... trecho intermediário omitido por tamanho ...]\n\n" + textoAutos.slice(-150000);
     restaurarAuditorias();      // devolve ao navegador o que o app tenha perdido de auditorias anteriores
     fecharJanelas();
-    (document.getElementById("btn-sidebar-minute-auditor") || botao(/Auditoria Ouro/i))?.click();
-    const achaModal = () => [...document.querySelectorAll("h2")].find((h) => /Lupa do Magistrado/i.test(texto(h)))?.closest("div.fixed");
+    (document.getElementById("btn-sidebar-minute-auditor") || botao(/Auditoria Ouro|Lupa do Assessor/i))?.click();
+    const achaModal = () => [...document.querySelectorAll("h2")].find((h) => /Lupa do (Magistrado|Assessor)/i.test(texto(h)))?.closest("div.fixed");
     let modal = await esperar(achaModal, 20000);
-    if (!modal) throw new Error("a janela da Lupa do Magistrado não abriu");
+    if (!modal) throw new Error("a janela da Lupa não abriu");
     // Uma auditoria anterior (processo grande, em partes) pode ainda estar rodando na janela: espera acabar em vez de falhar por “não achei o botão Auditar Minuta” e repetir o pedido por cima dela.
     if (lupaOcupada(modal)) {
       const ini = Date.now(); let visto = modal.innerText, desdeMud = Date.now();
@@ -534,7 +534,7 @@
       (botao(/^\s*Fechar\s*$/i, modal) || modal.querySelector("button[aria-label*=echar]"))?.click();
       await dorme(1200); if (achaModal()) fecharJanelas();
       await dorme(800);
-      (document.getElementById("btn-sidebar-minute-auditor") || botao(/Auditoria Ouro/i))?.click();
+      (document.getElementById("btn-sidebar-minute-auditor") || botao(/Auditoria Ouro|Lupa do Assessor/i))?.click();
       modal = await esperar(achaModal, 20000);
       if (!modal) throw new Error("a Lupa não reabriu para conferir Processos Auditados");
       await dorme(1500);
