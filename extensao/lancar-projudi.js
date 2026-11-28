@@ -231,6 +231,26 @@ function lpInserirNoEditor(minutaHtml, minutaTexto) {
   return { ok: true, tipo, tituloAchado: ti >= 0, removidos, assinaturaAchada: fim > ti && ti >= 0 };
 }
 
+// ---------- modelos do PRÓPRIO usuário (cada usuário tem os seus no Projudi; nem todos têm “Decisão Padrão”) ----------
+const lpSemAc = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+const lpTipoCanon = (t) => { const x = lpSemAc(t); return /sentenc/.test(x) ? "Sentença" : /decis/.test(x) ? "Decisão" : /despach/.test(x) ? "Despacho" : ""; };
+const lpChaveLembrado = (serventiaUrl, tipo) => (serventiaUrl ? new URL(serventiaUrl, LP_BASE).href : "") + "|" + tipo;
+/** Que modelos o usuário tem nesta serventia (os que a extensão já leu em “Modelos do Projudi”), se existe o “<Tipo> Padrão” e qual escolha ele já deixou lembrada. */
+async function lpModelosDisponiveis({ serventia = "", serventiaUrl = "", texto = "", tituloAto = "" } = {}) {
+  const tipo = lpTipoDoAto(texto, tituloAto) || "";
+  const { modelos } = await chrome.storage.local.get("modelos");
+  const servs = modelos?.serventias || {}, norm = (s) => lpSemAc(s).replace(/\s*-\s*go\s*$/, ""), alvo = norm(serventia);
+  const chave = alvo ? (Object.keys(servs).find((k) => norm(k) === alvo) || Object.keys(servs).find((k) => norm(k).includes(alvo) || alvo.includes(norm(k)))) : "";
+  const lista = chave ? (servs[chave].modelos || []).filter((x) => x && x.nome).map((x) => ({ nome: String(x.nome).replace(/\s+/g, " ").trim(), tipo: String(x.tipo || ""), canon: lpTipoCanon(x.tipo) || lpTipoCanon(x.nome) })) : [];
+  const quer = lpSemAc((tipo || "") + " Padrão"), padrao = tipo ? lista.find((x) => lpSemAc(x.nome) === quer) || lista.find((x) => lpSemAc(x.nome).startsWith(quer)) : null;
+  let lembrado = "", sempre = false;
+  try { const d = await chrome.storage.sync.get({ lancar_modelos_lembrados: {}, lancar_sempre_perguntar: false }); lembrado = d.lancar_modelos_lembrados[lpChaveLembrado(serventiaUrl, tipo)] || ""; sempre = !!d.lancar_sempre_perguntar; } catch (e) { /* sem sync */ }
+  return { ok: true, tipo, capturado: !!chave, serventia: chave || "", modelos: lista, padrao: padrao ? padrao.nome : "", lembrado, sempre };
+}
+async function lpLembrarModelo(serventiaUrl, tipo, nome) {
+  try { const d = await chrome.storage.sync.get({ lancar_modelos_lembrados: {} }); d.lancar_modelos_lembrados[lpChaveLembrado(serventiaUrl, tipo)] = nome; await chrome.storage.sync.set({ lancar_modelos_lembrados: d.lancar_modelos_lembrados }); } catch (e) { /* sem sync */ }
+}
+
 // ---------- orquestração (service worker) ----------
 // Uma aba que não responde (carregando, dormindo, visualizador de PDF) não pode segurar o lançamento: passados 20 s, a chamada devolve vazio.
 const lpScript = (tabId, func, args = [], allFrames = true) => Promise.race([
@@ -338,7 +358,8 @@ async function lancarNoProjudi(m, abaStudio) {
   if (!ler && (!m.texto || m.texto.length < 50)) return { ok: false, erro: "a minuta está vazia" };
   const tipoNome = ler ? "" : lpTipoDoAto(m.texto, m.tituloAto);
   if (!ler && !tipoNome) return { ok: false, erro: "não consegui identificar se a minuta é despacho, decisão ou sentença (não achei o título do ato); confira o título no alto da minuta" };
-  const modelo = tipoNome ? tipoNome + " Padrão" : "";
+  const escolhido = String(m.modeloNome || "").replace(/\s+/g, " ").trim().slice(0, 200);      // o usuário (ou a escolha lembrada) indicou o modelo; senão, “<Tipo> Padrão”
+  const modelo = tipoNome ? (escolhido || tipoNome + " Padrão") : "";
   // "Lançar no Projudi" tem prioridade sobre o que a extensão estiver fazendo na aba (lote, pré-análise, esteira): toma a vez dessas tarefas em vez de esperar por elas.
   progresso("assumindo a aba do Projudi…");
   const liberar = await new Promise((pronto) => {
@@ -420,6 +441,7 @@ async function lancarNoProjudi(m, abaStudio) {
     const avisos = [];
     if (!ins.tituloAchado) avisos.push("não achei o título do ato no modelo: a minuta foi colocada no fim do texto");
     else if (!ins.assinaturaAchada) avisos.push("não achei a linha “..., data do sistema” no modelo: o texto-padrão do modelo foi mantido; apague o que sobrar");
+    if (m.lembrar && escolhido) await lpLembrarModelo(m.serventiaUrl, tipoNome, escolhido);
     return { ok: true, tipo: tipoNome, modelo, removidos: ins.removidos, aviso: avisos.join(" · ") };
   } finally { liberar(); }
 }

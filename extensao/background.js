@@ -242,6 +242,8 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
   }
   if (m?.acao === "lancar-projudi") { lancarNoProjudi(m, s.tab).then(responder, (e) => responder({ ok: false, erro: String(e.message || e) })); return true; }      // botão “Lançar no Projudi” da minuta do Studio
   if (m?.acao === "ler-minuta-lancada") { lancarNoProjudi({ processo: m.processo, serventiaUrl: m.serventiaUrl, somenteLer: true }, s.tab).then(responder, (e) => responder({ ok: false, erro: String(e.message || e) })); return true; }      // botão “Buscar minuta lançada” (só Super Admin, no Studio): lê o texto salvo na pré-análise; NÃO escreve nada
+  if (m?.acao === "abrir-pagina-ext" && ["modelos.html"].includes(String(m.pagina))) { chrome.tabs.create({ url: chrome.runtime.getURL(String(m.pagina)) }).then(() => responder({ ok: true }), () => responder({ ok: false })); return true; }      // a janelinha do “Lançar no Projudi” abre a página de modelos (só páginas desta lista)
+  if (m?.acao === "lancar-modelos") { lpModelosDisponiveis({ serventia: String(m.serventia || ""), serventiaUrl: String(m.serventiaUrl || ""), texto: String(m.texto || ""), tituloAto: String(m.tituloAto || "") }).then(responder, (e) => responder({ ok: false, erro: String(e.message || e) })); return true; }      // modelos do usuário nesta serventia (para escolher qual usar ao lançar)
   if (m?.acao === "lancar-serventias") {      // lista as serventias NÃO ocultas para o usuário escolher onde lançar a minuta
     (async () => {
       const { estado } = await chrome.storage.local.get("estado"), oc = await getOcultas();

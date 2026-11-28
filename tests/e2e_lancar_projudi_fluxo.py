@@ -84,6 +84,27 @@ with sync_playwright() as p:
     # C) aba solta em OUTRA tela (sem cabeçalho/menus): a extensão recupera a moldura (início do Projudi) antes de navegar no quadro
     st.update({"tipo": "", "modelo": "", "excluiu": False}); aba.goto("https://projudi.tjgo.jus.br/home")
     r = sw.evaluate("m => lancarNoProjudi(m, null)", MIN); print("C", r); assert r["ok"], r; conferir(aba, True)
+    # D) usuário SEM “Decisão Padrão” (ou que escolheu outro): lança com o modelo que ele indicou e lembra a escolha por serventia + tipo
+    SV = "https://projudi.tjgo.jus.br/Usuario?PaginaAtual=7&a1=77"
+    st.update({"tipo": "", "modelo": "", "excluiu": False}); aba.goto("https://projudi.tjgo.jus.br/form")
+    r = sw.evaluate("m => lancarNoProjudi(m, null)", {**MIN, "modeloNome": "Decisão Cível", "lembrar": True, "serventiaUrl": SV}); print("D", r)
+    assert r["ok"] and r["modelo"] == "Decisão Cível" and st["modelo"] == "Decisão Cível" and st["tipo"] == "Decisão" and st["excluiu"] is False, (r, st)
+    lemb = sw.evaluate("async () => (await chrome.storage.sync.get('lancar_modelos_lembrados')).lancar_modelos_lembrados")
+    assert list(lemb.values()) == ["Decisão Cível"] and list(lemb.keys())[0].endswith("|Decisão"), lemb
+    # E) a escolha sem “lembrar” não grava nada novo; modelo que não existe falha no passo “modelo” (a janelinha do Studio então pergunta de novo)
+    st.update({"tipo": "", "modelo": "", "excluiu": False}); aba.goto("https://projudi.tjgo.jus.br/form")
+    r = sw.evaluate("m => lancarNoProjudi(m, null)", {**MIN, "modeloNome": "Modelo que não existe", "serventiaUrl": SV}); print("E", r)
+    assert not r["ok"] and r.get("passo") == "modelo", r
+    # F) lista de modelos do usuário: lê os já capturados em “Modelos do Projudi”, diz se existe o Padrão e qual escolha está lembrada
+    sw.evaluate("""async () => { await chrome.storage.local.set({ modelos: { serventias: { "Montes Claros de Goiás - Vara Cível - GO": { modelos: [
+      { nome: "Decisão Cível", tipo: "Decisão", texto: "x" }, { nome: "Decisão - Saneamento", tipo: "Decisão", texto: "x" }, { nome: "Despacho Cível", tipo: "Despacho", texto: "x" } ] },
+      "Montes Claros de Goiás - Vara de Família e Sucessões - GO": { modelos: [ { nome: "Decisão Padrão", tipo: "Decisão", texto: "x" }, { nome: "Sentença Padrão", tipo: "Sentença", texto: "x" } ] } } } }); }""")
+    i1 = sw.evaluate("m => lpModelosDisponiveis(m)", {"serventia": "Montes Claros de Goiás - Vara Cível - GO", "serventiaUrl": SV, "texto": "x", "tituloAto": "DECISÃO INTERLOCUTÓRIA"}); print("F1", i1)
+    assert i1["tipo"] == "Decisão" and i1["capturado"] and i1["padrao"] == "" and len(i1["modelos"]) == 3 and i1["lembrado"] == "Decisão Cível", i1
+    i2 = sw.evaluate("m => lpModelosDisponiveis(m)", {"serventia": "Montes Claros de Goiás - Vara de Família e Sucessões - GO", "serventiaUrl": "https://projudi.tjgo.jus.br/outra", "texto": "x", "tituloAto": "SENTENÇA"}); print("F2", i2)
+    assert i2["capturado"] and i2["padrao"] == "Sentença Padrão" and i2["lembrado"] == "", i2
+    i3 = sw.evaluate("m => lpModelosDisponiveis(m)", {"serventia": "Serventia que nunca foi lida", "serventiaUrl": "", "texto": "x", "tituloAto": "DESPACHO"}); print("F3", i3)
+    assert not i3["capturado"] and i3["modelos"] == [] and i3["padrao"] == "", i3
     # sem aba do Projudi aberta: não cria aba nova
     aba.close(); r2 = sw.evaluate("m => lancarNoProjudi(m, null)", {**MIN, "html": ""})
     assert not r2["ok"] and "não há aba do Projudi" in r2["erro"], r2

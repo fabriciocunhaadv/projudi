@@ -1204,6 +1204,13 @@
     .sv button{font:600 12.5px system-ui,sans-serif;text-align:left;padding:7px 10px;border-radius:7px;background:#eef4fc;color:#12263f;border:1px solid #c5d6ec;box-shadow:none}
     .sv button.s{background:#0b3d7a;color:#fff;border-color:#0b3d7a}
     .sv .c{background:transparent;border:0;color:#5a6b80;text-align:center}
+    .sv input[type=text]{padding:6px 8px;border:1px solid #c5d6ec;border-radius:7px;font:12.5px system-ui,sans-serif;color:#12263f}
+    .sv .lm{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
+    .sv .lm .tg{font-size:10.5px;opacity:.7;float:right;margin-left:8px}
+    .sv label{font:12px system-ui,sans-serif;display:flex;gap:6px;align-items:center;color:#334}
+    .sv .go{background:#0f766e;color:#fff;border-color:#0f766e;text-align:center}
+    .sv .go:disabled{opacity:.5;cursor:not-allowed}
+    .sv .nota{font:12px system-ui,sans-serif;color:#5a6b80}
     .r .x{all:unset;position:absolute;top:4px;right:6px;width:20px;height:20px;line-height:20px;text-align:center;font:700 16px system-ui,sans-serif;color:#fff;opacity:.8;cursor:pointer;border-radius:50%}
     .r .x:hover{opacity:1;background:#ffffff33}
   </style><div class="w"><div class="sv"></div><div class="r"><span class="t"></span><button class="x" type="button" title="Fechar esta mensagem" aria-label="Fechar">×</button></div><button class="p" title="Abre a pré-análise do processo no Projudi (na aba que você já deixou aberta), escolhe o tipo e o modelo padrão, coloca esta minuta no editor e abre o PDF dos autos ao lado. Não grava nada: você confere e salva.">⚖ Lançar no Projudi</button></div>`;
@@ -1239,6 +1246,34 @@
   }
   addEventListener("scroll", () => { try { posicionarLP(); } catch (e) { /* nada */ } }, true);
   addEventListener("resize", () => { try { posicionarLP(); } catch (e) { /* nada */ } });
+  /** “Qual modelo do Projudi usar?”: lista dos modelos do usuário (os que a extensão leu em “Modelos do Projudi”) com filtro; também aceita o nome digitado. Devolve { nome, lembrar }, "voltar" ou null. */
+  function escolherModelo({ info, nomeSv, aviso }) {
+    return new Promise((ok) => {
+      svLP.innerHTML = ""; const tipo = info?.tipo || "";
+      const t = document.createElement("b"); t.textContent = "Qual modelo do Projudi usar?"; svLP.appendChild(t);
+      const p = document.createElement("div"); p.className = "nota"; p.textContent = (nomeSv ? nomeSv + " · " : "") + (tipo ? "Ato: " + tipo + " " : "") + (aviso ? "— " + aviso : (info?.capturado ? "" : "— a extensão ainda não leu os seus modelos desta serventia: digite o nome do modelo (igual ao do Projudi) ou abra “Modelos do Projudi” para lê-los.")); svLP.appendChild(p);
+      const busca = document.createElement("input"); busca.type = "text"; busca.placeholder = "Filtrar ou digitar o nome do modelo…"; svLP.appendChild(busca);
+      const lista = document.createElement("div"); lista.className = "lm"; svLP.appendChild(lista);
+      const base = info?.modelos || [], doTipo = base.filter((x) => x.canon === tipo), fonte = doTipo.length ? doTipo : base;
+      let escolhido = ""; const usar = document.createElement("button");
+      const sem = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+      const atualizar = () => { const digitado = busca.value.trim(); usar.disabled = !(escolhido || digitado); usar.textContent = "Usar " + (escolhido ? "este modelo" : digitado ? "o nome digitado" : "o modelo") + " e lançar"; };
+      const desenhar = () => {
+        lista.innerHTML = ""; const q = sem(busca.value.trim());
+        const itens = fonte.filter((x) => !q || sem(x.nome).includes(q));
+        if (!itens.length) { const v = document.createElement("div"); v.className = "nota"; v.textContent = fonte.length ? "Nenhum modelo com esse nome. Ao continuar será usado o nome digitado." : "Sem lista de modelos."; lista.appendChild(v); }
+        for (const x of itens) { const b = document.createElement("button"); b.type = "button"; b.textContent = x.nome; const tg = document.createElement("span"); tg.className = "tg"; tg.textContent = x.tipo || x.canon || ""; b.appendChild(tg); if (x.nome === escolhido) b.className = "s"; b.onclick = () => { escolhido = x.nome; desenhar(); atualizar(); }; lista.appendChild(b); }
+      };
+      busca.oninput = () => { if (escolhido && sem(escolhido) !== sem(busca.value.trim())) escolhido = ""; desenhar(); atualizar(); };
+      const lab = document.createElement("label"), ck = document.createElement("input"); ck.type = "checkbox"; ck.checked = true; lab.appendChild(ck); lab.appendChild(document.createTextNode(` Lembrar esta escolha${tipo ? " para " + tipo : ""} nesta serventia`)); svLP.appendChild(lab);
+      const aj = document.createElement("button"); aj.type = "button"; aj.textContent = "Abrir “Modelos do Projudi” (ler meus modelos)"; aj.onclick = () => { try { chrome.runtime.sendMessage({ acao: "abrir-pagina-ext", pagina: "modelos.html" }); } catch (e) { /* nada */ } }; svLP.appendChild(aj);
+      usar.type = "button"; usar.className = "go"; usar.onclick = () => { const nome = (escolhido || busca.value.trim()); if (!nome) return; svLP.style.display = "none"; ok({ nome, lembrar: ck.checked }); };
+      svLP.appendChild(usar);
+      const vol = document.createElement("button"); vol.type = "button"; vol.textContent = "Voltar"; vol.onclick = () => { svLP.style.display = "none"; ok("voltar"); }; svLP.appendChild(vol);
+      const c = document.createElement("button"); c.type = "button"; c.className = "c"; c.textContent = "Cancelar"; c.onclick = () => { svLP.style.display = "none"; ok(null); }; svLP.appendChild(c);
+      desenhar(); atualizar(); svLP.style.display = "flex"; busca.focus();
+    });
+  }
   btLP.onclick = async () => {
     try {
       // se o usuário ainda está digitando direto na minuta, fecha o campo (que salva sozinho) e espera a visão formatada voltar antes de ler
@@ -1250,22 +1285,49 @@
       const processo = numeroLP();
       if (!processo) { dizLP("Não achei o número do processo nesta tela.", true); return; }
       // em qual serventia do Projudi lançar? (só as que não estão ocultas na extensão); a última escolhida já vem marcada
-      let serventiaUrl = "";
-      try {
-        const sv = await chrome.runtime.sendMessage({ acao: "lancar-serventias", processo });
+      const hRes = painelResultado(), rotulo = hRes ? texto(hRes.parentElement).replace(/Resultado\s*&\s*An[aá]lise/i, "").trim().slice(0, 60) : "";      // rótulo do card (ex.: DECISÃO INTERLOCUTÓRIA)
+      let serventiaUrl = "", nomeSv = "", modeloNome = "", lembrar = false, infoModelos = null, sv = null;
+      let querEscolher = false; try { querEscolher = !!(await chrome.storage.sync.get({ lancar_sempre_perguntar: false })).lancar_sempre_perguntar; } catch (e) { /* sem sync */ }
+      try { sv = await chrome.runtime.sendMessage({ acao: "lancar-serventias", processo }); } catch (e) { /* sem lista: usa a serventia do processo, se a extensão a conhecer */ }
+      etapa: for (;;) {
+        // passo 1: a serventia
         if (sv?.serventias?.length) {
-          serventiaUrl = await new Promise((ok) => {
+          const esc = await new Promise((ok) => {
             svLP.innerHTML = ""; const t = document.createElement("b"); t.textContent = "Lançar em qual serventia do Projudi?"; svLP.appendChild(t);
-            for (const x of sv.serventias) { const b = document.createElement("button"); b.type = "button"; b.textContent = x.serventia + (x.perfil ? " — " + x.perfil : ""); if (x.url === sv.sugerida) b.className = "s"; b.onclick = () => { svLP.style.display = "none"; ok(x.url); }; svLP.appendChild(b); }
+            for (const x of sv.serventias) { const b = document.createElement("button"); b.type = "button"; b.textContent = x.serventia + (x.perfil ? " — " + x.perfil : ""); if (x.url === sv.sugerida) b.className = "s"; b.onclick = () => { svLP.style.display = "none"; ok({ url: x.url, nome: x.serventia }); }; svLP.appendChild(b); }
+            const lab = document.createElement("label"), ck = document.createElement("input"); ck.type = "checkbox"; ck.checked = querEscolher; ck.onchange = () => { querEscolher = ck.checked; try { chrome.storage.sync.set({ lancar_sempre_perguntar: querEscolher }); } catch (e) { /* sem sync */ } };
+            lab.appendChild(ck); lab.appendChild(document.createTextNode(" Escolher o modelo do Projudi (não usar o padrão nem o lembrado)")); lab.title = "Quando marcado, o botão sempre pergunta qual dos SEUS modelos usar."; svLP.appendChild(lab);
             const c = document.createElement("button"); c.type = "button"; c.className = "c"; c.textContent = "Cancelar"; c.onclick = () => { svLP.style.display = "none"; ok(null); }; svLP.appendChild(c);
             svLP.style.display = "flex";
           });
-          if (serventiaUrl === null) return;
+          if (!esc) return;
+          serventiaUrl = esc.url; nomeSv = esc.nome;
         }
-      } catch (e) { /* sem lista: usa a serventia do processo, se a extensão a conhecer */ }
-      btLP.disabled = true; dizLP("Iniciando…");
-      const hRes = painelResultado(), rotulo = hRes ? texto(hRes.parentElement).replace(/Resultado\s*&\s*An[aá]lise/i, "").trim().slice(0, 60) : "";      // rótulo do card (ex.: DECISÃO INTERLOCUTÓRIA)
-      const r = await Promise.race([chrome.runtime.sendMessage({ acao: "lancar-projudi", processo, serventiaUrl, texto: texto2, html, tituloAto: rotulo }), new Promise((ok) => setTimeout(() => ok({ ok: false, erro: "a extensão não respondeu em 4 minutos; clique de novo (se persistir, recarregue o Projudi e esta aba)" }), 240000))]);
+        // passo 2: o modelo (cada usuário tem os seus; quem tem “<Tipo> Padrão” segue como antes, sem pergunta extra)
+        modeloNome = ""; lembrar = false; infoModelos = null;
+        try { infoModelos = await chrome.runtime.sendMessage({ acao: "lancar-modelos", serventia: nomeSv, serventiaUrl, texto: texto2.slice(0, 4000), tituloAto: rotulo }); } catch (e) { /* sem a lista: tenta o padrão */ }
+        if (infoModelos?.ok && infoModelos.tipo) {
+          if (!querEscolher && infoModelos.lembrado) modeloNome = infoModelos.lembrado;
+          else if (querEscolher || (infoModelos.capturado && !infoModelos.padrao)) {
+            const e = await escolherModelo({ info: infoModelos, nomeSv, aviso: !querEscolher && infoModelos.capturado ? `não achei “${infoModelos.tipo} Padrão” entre os seus modelos.` : "" });
+            if (e === "voltar") { if (sv?.serventias?.length) continue etapa; }
+            else if (!e) return;
+            else { modeloNome = e.nome; lembrar = e.lembrar; }
+          }
+        }
+        break;
+      }
+      let r = null;
+      for (let tentativa = 0; tentativa < 2; tentativa++) {
+        btLP.disabled = true; dizLP("Iniciando…");
+        r = await Promise.race([chrome.runtime.sendMessage({ acao: "lancar-projudi", processo, serventiaUrl, texto: texto2, html, tituloAto: rotulo, modeloNome, lembrar }), new Promise((ok) => setTimeout(() => ok({ ok: false, erro: "a extensão não respondeu em 4 minutos; clique de novo (se persistir, recarregue o Projudi e esta aba)" }), 240000))]);
+        if (!r?.ok && r?.passo === "modelo" && !modeloNome && tentativa === 0) {      // o “<Tipo> Padrão” não existe no Projudi deste usuário: pergunta qual dos modelos dele usar e tenta de novo
+          btLP.disabled = false; dizLP("");
+          const e = await escolherModelo({ info: infoModelos?.ok ? infoModelos : { tipo: "", modelos: [], capturado: false }, nomeSv, aviso: `o Projudi não tem o modelo “${infoModelos?.tipo ? infoModelos.tipo + " Padrão" : "padrão"}” para você. Escolha (ou digite) o modelo que você usa.` });
+          if (e && e !== "voltar") { modeloNome = e.nome; lembrar = e.lembrar; continue; }
+        }
+        break;
+      }
       if (r?.ok) dizLP(`Pronto: ${r.tipo} / “${r.modelo}” com a minuta no editor do Projudi. Confira e clique em “Salvar Texto Parcial”.${r.aviso ? " ⚠ " + r.aviso : ""}`, false, 20000);
       else dizLP("Não deu certo: " + (r?.erro || "sem resposta da extensão") + (r?.passo ? ` (passo: ${r.passo})` : ""), true);
     } catch (e) { dizLP("Não deu certo: " + (e.message || e) + " (se a extensão foi atualizada, recarregue esta aba)", true); }
