@@ -3,7 +3,7 @@
 (() => {
   if (window.__projudiStudioBase) return;
   window.__projudiStudioBase = true;
-  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoRecursos = "pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
+  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoRecursos = "pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
   // Perfil de quem está logado no Studio (o app publica em data-assessor-perfil): guardado para a página "Inicie aqui" mostrar a Lupa do Magistrado só para magistrado.
   // Só grava quando o app informa um perfil (não apaga ao sair da conta nem enquanto a página ainda carrega).
   try {
@@ -914,6 +914,20 @@
     } catch (e) { window.__lerMinutaReqId = null; resp({ tipo: "fim", ok: false, erro: String(e?.message || e) }); }
   });
 
+  // ----- Lupa → “Enviar ao Projudi (Refazer)”: o app pede (fase "enviar") que a extensão abra a pré-análise do processo, clique em Refazer e escreva a orientação em destaque. Não salva nada. -----
+  addEventListener("message", async (ev) => {
+    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "devolver-refazer" || d.fase !== "enviar" || typeof d.reqId !== "string") return;
+    const resp = (o) => window.postMessage({ __projudiResp: "devolver-refazer", reqId: d.reqId, ...o }, window.location.origin);
+    window.__devolverReqId = d.reqId;
+    try {
+      let sv = typeof d.serventiaUrl === "string" && /^https:\/\/projudi\.tjgo\.jus\.br\//.test(d.serventiaUrl) ? d.serventiaUrl : "";
+      if (!sv) try { const l = await chrome.runtime.sendMessage({ acao: "lancar-serventias", processo: String(d.processo || "") }); sv = l?.sugerida || (l?.serventias?.length === 1 ? l.serventias[0].url : ""); } catch (e) { /* sem lista: usa a serventia ativa */ }
+      chrome.runtime.sendMessage({ acao: "devolver-refazer", reqId: d.reqId, processo: String(d.processo || ""), html: String(d.html || ""), serventiaUrl: sv }, (r) => {
+        if (chrome.runtime.lastError || !r?.ok) resp({ tipo: "fim", ok: false, erro: String(chrome.runtime.lastError?.message || r?.erro || "a extensão não respondeu") });
+      });
+    } catch (e) { resp({ tipo: "fim", ok: false, erro: String(e?.message || e) }); }
+  });
+
   // ----- “Refazer só com alguns eventos” (minuta do motor principal): o app pede (fase "iniciar"); a extensão abre o Projudi na serventia/processo e na janela Gerar PDF; o assessor marca e devolve. Andamento e fim voltam por aqui. -----
   addEventListener("message", (ev) => {
     const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "refazer-parcial" || d.fase !== "iniciar" || typeof d.reqId !== "string") return;
@@ -1085,6 +1099,10 @@
   };
 
   chrome.runtime.onMessage.addListener((m, _s, responder) => {
+    if (m?.acao === "devolver-resp" && window.top === window) {      // andamento/fim da página devolver.js da extensão
+      window.postMessage({ __projudiResp: "devolver-refazer", reqId: String(m.reqId || window.__devolverReqId || ""), tipo: m.tipo === "fim" ? "fim" : "progresso", ok: m.ok, texto: String(m.texto || ""), erro: String(m.erro || "") }, window.location.origin);
+      return false;
+    }
     if ((m?.acao === "refazer-progresso" || m?.acao === "refazer-fim") && window.top === window) {      // andamento/fim da página refazer.js da extensão
       window.postMessage({ __projudiResp: "refazer-parcial", reqId: String(m.reqId || window.__refazerReqId || ""), tipo: m.acao === "refazer-fim" ? "fim" : "progresso", ok: m.ok, texto: String(m.texto || ""), erro: String(m.erro || ""), precisaServentia: !!m.precisaServentia }, window.location.origin);
       return false;

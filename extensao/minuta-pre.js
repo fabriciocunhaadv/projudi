@@ -45,7 +45,7 @@ export async function lerMinutaPre(item, opcoes = {}) {
     return await lerNaAba(item, ref.id);
   } finally { if (!emprestada) await soltarAbaProjudi(ref); liberar?.(); }
 }
-async function lerNaAba(item, tabId) {
+async function lerNaAba(item, tabId, extra = {}) {
   const digitos = chaveProc(item.processo), novas = [];
   const aoCriar = (t) => novas.push(t.id); chrome.tabs.onCreated.addListener(aoCriar);
   const tab = { id: tabId };      // a aba é do Projudi do usuário: a extensão navega nela, não abre outra
@@ -92,13 +92,71 @@ async function lerNaAba(item, tabId) {
       await dorme(1000);
       for (const id of [tab.id, ...novas]) {
         const html = (await lerEditor(id)).map((x) => x.result).filter(Boolean).sort((a, b) => b.length - a.length)[0];
-        if (html) { const t = htmlParaTexto(html); if (t) return { texto: t, motivo: "" }; }
+        if (html) {
+          const t = htmlParaTexto(html);
+          if (t && extra.refazerHtml) return await inserirNoRefazer(tab.id, id, [tab.id, ...novas], extra);      // devolver ao estagiário: clica em Refazer e escreve a orientação
+          if (t) return { texto: t, motivo: "" };
+        }
       }
     }
     return { texto: "", motivo: "cliquei em Visualizar, mas não achei o editor com a minuta (ou ele está vazio)" };
   } finally {
     chrome.tabs.onCreated.removeListener(aoCriar);
-    for (const id of novas) chrome.tabs.remove(id).catch(() => {});      // só as janelas que o Projudi abriu por conta própria
+    for (const id of novas) if (id !== extra.manter?.id) chrome.tabs.remove(id).catch(() => {});      // só as janelas que o Projudi abriu por conta própria (menos a do Refazer, que fica para a pessoa editar)
   }
 }
 
+
+// ---------- Devolver ao estagiário: clica em "Refazer" (tela "Texto Pré-Análise") e escreve, NO TOPO do que o editor abrir, a orientação destacada ----------
+// Só escreve no editor: NÃO salva, NÃO conclui e NÃO descarta. A pessoa lê, ajusta e confirma no próprio Projudi.
+const clicarRefazer = (tabId) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", func: () => {
+  const alvo = [...document.querySelectorAll("button, input[type=button], input[type=submit], a, [role=button]")].find((e) => {
+    const t = ((e.value || e.textContent || e.title || "") + "").replace(/\s+/g, " ").trim();
+    return /^refazer$/i.test(t) && e.offsetParent !== null;
+  });
+  if (!alvo) return "";
+  alvo.click(); return "clicou";
+} }).then((r) => r.some((x) => x.result === "clicou")).catch(() => false);
+const escreverOrientacao = (tabId, html) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", args: [html], func: (h) => {
+  try {
+    const ck = window.CKEDITOR;
+    if (ck && ck.instances) { const n = Object.keys(ck.instances)[0]; if (n) { const i = ck.instances[n]; if (i.getData().includes("data-orientacao-lupa")) return "ja"; i.setData(h + i.getData()); return "ok"; } }
+    if (window.tinymce && window.tinymce.activeEditor) { const e = window.tinymce.activeEditor; if (e.getContent().includes("data-orientacao-lupa")) return "ja"; e.setContent(h + e.getContent()); return "ok"; }
+    const ed = [...document.querySelectorAll("[contenteditable=true]")].find((e) => e.offsetParent !== null && e.innerText.length > 5);
+    if (ed) { if (ed.innerHTML.includes("data-orientacao-lupa")) return "ja"; ed.insertAdjacentHTML("afterbegin", h); return "ok"; }
+    const ta = [...document.querySelectorAll("textarea")].filter((e) => e.offsetParent !== null).sort((a, b) => b.value.length - a.value.length)[0];
+    if (ta) { const d = new DOMParser().parseFromString(h, "text/html"); const tx = d.body.textContent.trim(); if (ta.value.includes(tx)) return "ja"; ta.value = tx + "\n\n" + ta.value; ta.dispatchEvent(new Event("input", { bubbles: true })); return "texto"; }
+  } catch (e) { /* tenta o próximo quadro */ }
+  return "";
+} }).then((r) => r.map((x) => x.result).find((x) => x === "ok" || x === "ja" || x === "texto") || "").catch(() => "");
+async function inserirNoRefazer(tabId, idDoEditor, candidatas, extra) {
+  const clicou = await clicarRefazer(idDoEditor) || await clicarRefazer(tabId);
+  if (!clicou) return { texto: "", motivo: "abri a minuta, mas não achei o botão Refazer nessa tela", inserido: false };
+  for (let k = 0; k < 40; k++) {
+    await dorme(750);
+    const ids = [...new Set([idDoEditor, ...candidatas])];
+    const lista = await chrome.tabs.query({ url: "https://projudi.tjgo.jus.br/*" }).catch(() => []);      // o Refazer pode abrir o editor em outra aba
+    for (const t of lista) if (!ids.includes(t.id)) ids.push(t.id);
+    for (const id of ids) {
+      const r = await escreverOrientacao(id, extra.refazerHtml);
+      if (r) { if (extra.manter) extra.manter.id = id; return { texto: "", motivo: "", inserido: true, escreveu: r }; }
+    }
+  }
+  return { texto: "", motivo: "cliquei em Refazer, mas não achei onde escrever (o editor não abriu)", inserido: false };
+}
+/** Leva a orientação (HTML já formatado) ao Refazer da pré-análise do processo e deixa a aba aberta, à frente, para a pessoa editar. */
+export async function devolverParaRefazer(item, opcoes = {}) {
+  const liberar = await pegarTravaDaAba(); let ref = null, ficou = false;
+  const manter = { id: null };
+  try {
+    ref = await abrirAbaProjudi(ALVO_PRE);
+    const r = await lerNaAba(item, ref.id, { refazerHtml: String(opcoes.html || ""), manter });
+    if (r.inserido) {
+      ficou = true; const alvo = manter.id ?? ref.id;
+      await chrome.tabs.update(alvo, { active: true }).catch(() => {});
+      const aba = await chrome.tabs.get(alvo).catch(() => null); if (aba) await chrome.windows.update(aba.windowId, { focused: true }).catch(() => {});
+      return { ok: true, escreveu: r.escreveu };
+    }
+    return { ok: false, erro: r.motivo || "não consegui abrir o Refazer" };
+  } finally { if (!ficou) await soltarAbaProjudi(ref); liberar?.(); }
+}

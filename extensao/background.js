@@ -283,6 +283,13 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
     })().catch((e) => responder({ ok: false, erro: String(e?.message || e) }));
     return true;
   }
+  if (m?.acao === "devolver-refazer") {       // botão “Enviar ao Projudi (Refazer)” da Lupa: a página devolver.html abre a pré-análise, clica em Refazer e escreve a orientação em destaque
+    const id = String(Date.now()), sv = typeof m.serventiaUrl === "string" && /^https:\/\/projudi\.tjgo\.jus\.br\//.test(m.serventiaUrl) ? m.serventiaUrl : "";
+    chrome.storage.local.set({ ["devolver_" + id]: { processo: String(m.processo || "").slice(0, 40), html: String(m.html || "").slice(0, 20000), serventiaUrl: sv, reqId: String(m.reqId || ""), abaStudio: s.tab ? s.tab.id : null, ts: Date.now() } })
+      .then(() => chrome.tabs.create({ url: chrome.runtime.getURL("devolver.html?id=" + id), active: false }))
+      .then((aba) => { chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {}); responder({ ok: true }); }, (e) => responder({ ok: false, erro: String(e.message || e) }));
+    return true;
+  }
   if (m?.acao === "refazer-parcial") {       // botão “Refazer só com alguns eventos” da minuta do Studio: a página refazer.html abre o Projudi (serventia, processo, janela Gerar PDF)
     const id = String(Date.now()), sv = typeof m.serventiaUrl === "string" && /^https:\/\/projudi\.tjgo\.jus\.br\//.test(m.serventiaUrl) ? m.serventiaUrl : "";
     chrome.storage.local.set({ ["refazer_" + id]: { processo: String(m.processo || ""), de: String(m.de || ""), prompt: String(m.prompt || ""), serventiaUrl: sv, reqId: String(m.reqId || ""), abaStudio: s.tab ? s.tab.id : null, ts: Date.now() } })
