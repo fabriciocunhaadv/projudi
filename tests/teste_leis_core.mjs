@@ -1,6 +1,6 @@
 // Rodar: node tests/teste_leis_core.mjs
 import assert from "node:assert";
-import { urlPermitida, motivoDeRecusa, leisValidas, nomeDoArquivo } from "../extensao/leis-core.js";
+import { urlPermitida, motivoDeRecusa, leisValidas, nomeDoArquivo, elegivelLegisla, idsDaBuscaLegisla, urlBuscaLegisla, urlPdfLegisla } from "../extensao/leis-core.js";
 assert.ok(urlPermitida("https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm"));
 for (const ruim of ["http://www.planalto.gov.br/ccivil_03/x.htm", "https://evil.com/ccivil_03/x.htm", "https://www.planalto.gov.br.evil.com/ccivil_03/x", "https://www.planalto.gov.br/outra/x.htm", "https://u:p@www.planalto.gov.br/ccivil_03/x.htm", "javascript:alert(1)", ""]) assert.ok(!urlPermitida(ruim), ruim);
 const grande = new Uint8Array(50000).fill(65);
@@ -61,3 +61,18 @@ import { origensDosSitesDeFonte } from "../extensao/leis-core.js";
 const og = origensDosSitesDeFonte([], [{ ativa: true, esfera: "estadual", ente: "Goiás", url: "https://legisla.casacivil.go.gov.br/pesquisa" }, { ativa: true, esfera: "estadual", ente: "Goiás", url: "https://localhost/x" }]);
 assert.ok(og.includes("https://legisla.casacivil.go.gov.br/*") && og.includes("https://portaldalegislacao.presidencia.gov.br/*") && !og.some((o) => /localhost/.test(o)), "a permissão pedida ao usuário inclui o site digitado e o Novo Portal, e nunca endereço interno");
 console.log("OK permissões pedidas");
+
+// ---- Legisla Goiás ----
+{
+  const i = { tipo: "lei", esfera: "estadual", ente: "Goiás", numero: "11651", ano: 1991 };
+  console.assert(elegivelLegisla(i) === true, "lei estadual de Goiás é elegível");
+  console.assert(elegivelLegisla({ ...i, esfera: "municipal" }) === false, "lei municipal não");
+  console.assert(elegivelLegisla({ ...i, ente: "São Paulo" }) === false, "outro estado não");
+  console.assert(elegivelLegisla({ tipo: "resolução", esfera: "estadual", numero: "1", ano: 2000 }) === false, "resolução não");
+  const j = { resultados: [{ id: 5, numero: "11.651", ano: 1991, tipo_legislacao: "Lei Ordinária" }, { id: 6, numero: 11651, ano: 1992 }, { id: 7, numero: "11651", ano: 1991, tipo_legislacao: "Decreto Numerado" }] };
+  console.assert(JSON.stringify(idsDaBuscaLegisla(j, i)) === "[5]", "só o ato com o MESMO número, ano e tipo");
+  console.assert(origensDosSitesDeFonte([i], []).includes("https://legisla.casacivil.go.gov.br/*"), "pede permissão do Legisla");
+  console.assert(!origensDosSitesDeFonte([{ ...i, esfera: "municipal" }], []).some((o) => o.includes("casacivil")), "sem item de Goiás não pede o Legisla");
+  console.assert(urlBuscaLegisla(i) === "https://legisla.casacivil.go.gov.br/api/v2/pesquisa/legislacoes?numero=11651&ano=1991" && urlPdfLegisla(119100).endsWith("/119100/pdf"), "endereços da busca e do PDF");
+  console.log("ok: Legisla Goiás");
+}

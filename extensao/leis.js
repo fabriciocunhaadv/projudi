@@ -1,5 +1,5 @@
 // Página da extensão que busca as leis do Planalto no navegador do Super Admin e as entrega ao app (Central de fontes oficiais).
-import { ORIGENS_PLANALTO, noPortal, MAX_BYTES, leisValidas, motivoDeRecusa, nomeDoArquivo, sitesValidos, origensDosSites, analisarResposta, urlsFederais, paginaTemOAto, analisarListagem, acharArquivoNaPagina, sitesParaFonte, itensValidos, origensDosSitesDeFonte, urlDeFontePermitida } from "./leis-core.js";
+import { elegivelLegisla, urlBuscaLegisla, urlPdfLegisla, idsDaBuscaLegisla, ORIGENS_PLANALTO, noPortal, MAX_BYTES, leisValidas, motivoDeRecusa, nomeDoArquivo, sitesValidos, origensDosSites, analisarResposta, urlsFederais, paginaTemOAto, analisarListagem, acharArquivoNaPagina, sitesParaFonte, itensValidos, origensDosSitesDeFonte, urlDeFontePermitida } from "./leis-core.js";
 import { reportarSaude, instalarSaude } from "./saude-fila.js";
 instalarSaude("leis");
 const $ = (id) => document.getElementById(id), dorme = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,6 +57,19 @@ async function buscarFonte(item) {
       if (r.bytes && r.status >= 200 && r.status < 300 && !motivoDeRecusa(r.status, r.bytes) && paginaTemOAto(decodificar(r.bytes), item)) return { ok: true, bytes: r.bytes, contentType: r.contentType || "text/html", url: r.url };
       tentativas.push(`${url} → ${r.erro || "HTTP " + r.status}`);
     }
+  }
+  if (elegivelLegisla(item)) {      // Legisla Goiás: a busca acha o código do ato (número, ano e tipo exatos) e o PDF sai pelo código
+    const b = await baixar(urlBuscaLegisla(item)); await dorme(500);
+    if (b.bytes && b.status === 200) {
+      let j = null; try { j = JSON.parse(new TextDecoder("utf-8").decode(b.bytes)); } catch { tentativas.push("Legisla Goiás: a busca não devolveu JSON"); }
+      const ids = j ? idsDaBuscaLegisla(j, item) : [];
+      if (j && !ids.length) tentativas.push(`Legisla Goiás: nenhum ato ${item.numero}/${item.ano} do tipo ${item.tipo}`);
+      for (const id of ids) {
+        const d = await baixar(urlPdfLegisla(id)); await dorme(500);
+        if (d.bytes && d.status === 200 && ehPdf(d) && d.bytes.length > 2000) return { ok: true, bytes: d.bytes, contentType: "application/pdf", url: urlPdfLegisla(id) };
+        tentativas.push(`Legisla Goiás ${id} → ${d.erro || "HTTP " + d.status}`);
+      }
+    } else tentativas.push(`Legisla Goiás: busca → ${b.erro || "HTTP " + b.status}`);
   }
   for (const site of sitesParaFonte(item, fontesBusca)) { const r = await percorrerSite(site, item, tentativas); if (r.ok) return r; }
   return { ok: false, motivo: item.esfera === "federal" && !urlsFederais(item).length ? "não há endereço previsível para este tipo de ato: envie o arquivo ou informe o link" : tentativas.length ? "não encontrei o texto da lei nos sites consultados" : "nenhum site de busca configurado para esta esfera/município", tentativas: tentativas.slice(-6) };

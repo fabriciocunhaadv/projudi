@@ -14,8 +14,13 @@ STUDIO = b"<html><head><title>Assessor Judicial</title></head><body><div id='tou
 class Studio(http.server.BaseHTTPRequestHandler):
     def do_GET(s): s.send_response(200); s.send_header("Content-Type", "text/html"); s.end_headers(); s.wfile.write(STUDIO)
     def log_message(*a): pass
+LEGISLA_PDF = b"%PDF-1.4\n" + b"L" * 4000
 class Planalto(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
+        if s.path.startswith("/legisla/api?"):      # busca do Legisla Goiás simulada: só o ato 11651/1991 (lei) existe; também devolve um de OUTRO ano e um decreto, que não podem ser usados
+            corpo = {"resultados": [{"id": 501, "numero": "11.651", "ano": 1991, "tipo_legislacao": "Lei Ordinária"}, {"id": 502, "numero": "11651", "ano": 1992, "tipo_legislacao": "Lei Ordinária"}, {"id": 503, "numero": "11651", "ano": 1991, "tipo_legislacao": "Decreto Numerado"}]} if "numero=11651" in s.path else {"resultados": []}
+            s.send_response(200); s.send_header("Content-Type", "application/json"); s.end_headers(); s.wfile.write(json.dumps(corpo).encode()); return
+        if s.path == "/legisla/api/501/pdf": s.send_response(200); s.send_header("Content-Type", "application/pdf"); s.end_headers(); s.wfile.write(LEGISLA_PDF); return
         if s.path.endswith("/_ato2023-2026/2024/lei/l14905.htm"): s.send_response(200); s.send_header("Content-Type", "text/html; charset=windows-1252"); s.end_headers(); s.wfile.write(FEDERAL); return
         s.send_response(404); s.end_headers(); s.wfile.write(b"nao")
     def log_message(*a): pass
@@ -37,7 +42,7 @@ def main():
     tmp = Path(tempfile.mkdtemp()); ext = tmp / "ext"; shutil.copytree(RAIZ, ext)
     m = ext / "manifest.json"; m.write_text(m.read_text().replace("https://judicial-mysql.assessor.net.br/*", "http://127.0.0.1/*").replace("https://*.tjgo.jus.br/*", "http://localhost/*").replace("https://docs.google.com/document/*", "http://localhost/*"))
     c = ext / "leis-core.js"; t = c.read_text()
-    t = re.sub(r'export const HOSTS_TESTE = \[[^\]]*\];', 'export const HOSTS_TESTE = ["127.0.0.1"];', t).replace('export const PROTOCOLO_TESTE = "https:";', 'export const PROTOCOLO_TESTE = "http:";').replace('"https://www.planalto.gov.br/ccivil_03/"', f'"http://127.0.0.1:{PL}/ccivil_03/"').replace('x.protocol === "https:"', 'true').replace('"https://portaldalegislacao.presidencia.gov.br/ccivil_03/"', f'"http://127.0.0.1:{PL}/ccivil_03/"').replace('export const urlDeFontePermitida = (u) => {', 'export const urlDeFontePermitida = (u) => urlDeTestePermitida(u);\nconst _urlGenerica = (u) => {')      # só no teste: sites simulados em http local
+    t = re.sub(r'export const HOSTS_TESTE = \[[^\]]*\];', 'export const HOSTS_TESTE = ["127.0.0.1"];', t).replace('export const PROTOCOLO_TESTE = "https:";', 'export const PROTOCOLO_TESTE = "http:";').replace('"https://www.planalto.gov.br/ccivil_03/"', f'"http://127.0.0.1:{PL}/ccivil_03/"').replace('https://legisla.casacivil.go.gov.br/api/v2/pesquisa/legislacoes', f'http://127.0.0.1:{PL}/legisla/api').replace('x.protocol === "https:"', 'true').replace('"https://portaldalegislacao.presidencia.gov.br/ccivil_03/"', f'"http://127.0.0.1:{PL}/ccivil_03/"').replace('export const urlDeFontePermitida = (u) => {', 'export const urlDeFontePermitida = (u) => urlDeTestePermitida(u);\nconst _urlGenerica = (u) => {')      # só no teste: sites simulados em http local
     c.write_text(t)
     for porta, h in ((PS, Studio), (PL, Planalto), (PC, Camara)): threading.Thread(target=http.server.HTTPServer(("127.0.0.1", porta), h).serve_forever, daemon=True).start()
     exe = os.environ.get("CHROMIUM_PATH") or glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")[0]
@@ -52,11 +57,12 @@ def main():
                  {"id": "mun", "rotulo": "Lei Municipal 1234/2015", "tipo": "lei", "esfera": "municipal", "ente": "Montes Claros de Goiás", "numero": "1234", "ano": 2015},
                  {"id": "est", "rotulo": "Lei Estadual 21792/2023", "tipo": "lei", "esfera": "estadual", "ente": "Goiás", "numero": "21792", "ano": 2023},
                  {"id": "nao", "rotulo": "Lei Municipal 7777/2001", "tipo": "lei", "esfera": "municipal", "ente": "Montes Claros de Goiás", "numero": "7777", "ano": 2001},
+                 {"id": "go", "rotulo": "Lei Estadual 11651/1991", "tipo": "lei", "esfera": "estadual", "ente": "Goiás", "numero": "11651", "ano": 1991},
                  {"id": "outra", "rotulo": "Lei Municipal 1234/2015 (Goiânia)", "tipo": "lei", "esfera": "municipal", "ente": "Goiânia", "numero": "1234", "ano": 2015}]
         fb = [{"id": "m", "nome": "Câmara", "esfera": "municipal", "ente": "Montes Claros de Goiás", "url": f"http://127.0.0.1:{PC}/municipal/leis", "ativa": True}, {"id": "e", "nome": "Estaduais", "esfera": "estadual", "ente": "Goiás", "url": f"http://127.0.0.1:{PC}/estadual/go", "ativa": True}, {"id": "x", "nome": "Fora", "esfera": "municipal", "ente": "X", "url": "http://evil.example.com/x", "ativa": True}]
         with ctx.expect_page() as nova:
             app.evaluate("([itens, fb]) => { document.documentElement.dataset.projudiLeisPedido = JSON.stringify({ pedidoId: 'f1', modo: 'fonte', leis: itens, fontesBusca: fb }); window.dispatchEvent(new Event('projudi:leis-pedido')); }", [itens, fb])
-        pg = nova.value; pg.wait_for_load_state(); pg.wait_for_selector("#permissao:not(:empty)", timeout=10000); assert "5 fonte(s)" in pg.inner_text("#permissao") and "Buscar as fontes pendentes" in pg.inner_text("h1")
+        pg = nova.value; pg.wait_for_load_state(); pg.wait_for_selector("#permissao:not(:empty)", timeout=10000); assert "6 fonte(s)" in pg.inner_text("#permissao") and "Buscar as fontes pendentes" in pg.inner_text("h1")
         pg.click("#iniciar"); app.wait_for_function("window.__fim", timeout=90000)
         ent = {e["id"]: e for e in app.evaluate("window.__ent")}; fim = app.evaluate("window.__fim")
         print({k: ("ok " + str(len(v["b64"])) + "b64 " + v["contentType"][:15]) if v.get("b64") else "falha: " + str(v.get("erro"))[:60] for k, v in ent.items()}, fim)
@@ -64,9 +70,10 @@ def main():
         assert base64.b64decode(ent["fed"]["b64"]) == FEDERAL, "lei federal: bytes originais (windows-1252) do endereço previsível do Planalto"
         assert "pdf" in ent["mun"]["contentType"] and base64.b64decode(ent["mun"]["b64"]) == PDF, "lei municipal: achada na 2ª página da listagem, pela ficha, com o PDF do texto integral"
         assert base64.b64decode(ent["est"]["b64"]) == ESTADUAL, "lei estadual: página de texto achada pela listagem"
+        assert "pdf" in ent["go"]["contentType"] and base64.b64decode(ent["go"]["b64"]) == LEGISLA_PDF, "lei estadual de Goiás: achada no Legisla (número, ano e tipo exatos; ignora o de outro ano e o decreto)"
         assert not ent["nao"].get("b64") and "não encontrei" in ent["nao"]["erro"] and len(ent["nao"]["tentativas"]) >= 1, "inexistente: falha com o que foi tentado"
         assert not ent["outra"].get("b64") and "nenhum site de busca" in ent["outra"]["erro"], "outro município: sem site configurado (não mistura leis de municípios diferentes)"
-        assert fim["modo"] == "fonte" and fim["feitas"] == 3 and fim["falhas"] == 2, fim
+        assert fim["modo"] == "fonte" and fim["feitas"] == 4 and fim["falhas"] == 2, fim
         ctx.close()
     print("OK")
 main()

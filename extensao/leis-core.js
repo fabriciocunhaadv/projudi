@@ -151,4 +151,30 @@ export function itensValidos(lista) {
   }
   return out;
 }
-export const origensDosSitesDeFonte = (itens, fontesBusca) => [...new Set([PREFIXO_PLANALTO, PREFIXO_PORTAL, ...(Array.isArray(fontesBusca) ? fontesBusca : []).filter((f) => f && urlDeFontePermitida(f.url)).map((f) => f.url)].map((u) => new URL(u).origin + "/*"))];
+export const origensDosSitesDeFonte = (itens, fontesBusca) => [...new Set([PREFIXO_PLANALTO, PREFIXO_PORTAL, ...((Array.isArray(itens) ? itens : []).some((x) => elegivelLegisla(x)) ? [new URL(API_LEGISLA).origin + "/"] : []), ...(Array.isArray(fontesBusca) ? fontesBusca : []).filter((f) => f && urlDeFontePermitida(f.url)).map((f) => f.url)].map((u) => new URL(u).origin + "/*"))];
+
+// ----- Legisla Goiás (Casa Civil): leis, leis complementares, decretos e emendas ESTADUAIS de Goiás. O navegador do usuário não é bloqueado como o servidor do Studio. -----
+export const API_LEGISLA = "https://legisla.casacivil.go.gov.br/api/v2/pesquisa/legislacoes";
+export const ORIGEM_LEGISLA = "https://legisla.casacivil.go.gov.br/*";
+const semZ = (x) => String(x ?? "").replace(/\D/g, "").replace(/^0+/, "") || "0";
+/** A fonte pode estar no Legisla Goiás? (lei, lei complementar, decreto ou emenda; estadual de Goiás ou ainda a confirmar; com número e ano) */
+export const elegivelLegisla = (i) => {
+  const t = String(i?.tipo || "").toLowerCase(), esfera = String(i?.esfera || "indefinida");
+  if (!["lei", "lei complementar", "decreto", "emenda constitucional"].includes(t) || !["estadual", "indefinida"].includes(esfera)) return false;
+  if (esfera === "estadual" && i.ente && !/goi[aá]s/i.test(i.ente)) return false;
+  if (esfera === "indefinida" && t === "emenda constitucional") return false;
+  return /\d/.test(String(i?.numero || "")) && Number(i?.ano) >= 1900;
+};
+export const urlBuscaLegisla = (i) => `${API_LEGISLA}?numero=${semZ(i.numero)}&ano=${Number(i.ano)}`;
+export const urlPdfLegisla = (id) => `${API_LEGISLA}/${Number(id)}/pdf`;
+/** Resposta JSON da busca do Legisla → códigos dos atos com ESTE número, ano e tipo (nunca de outro ato). */
+export function idsDaBuscaLegisla(json, i) {
+  const lista = Array.isArray(json?.resultados) ? json.resultados : Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+  const t = String(i?.tipo || "").toLowerCase();
+  const casa = (x) => {
+    const tx = JSON.stringify(x?.tipo_legislacao ?? x?.tipo ?? "");
+    if (!tx || tx === '""' || tx === "null") return true;      // o Legisla não disse o tipo: vale o número e o ano
+    return t === "lei complementar" ? /complementar/i.test(tx) : t === "lei" ? !/complementar|decreto|emenda|resolu|portaria/i.test(tx) : t === "decreto" ? /decreto/i.test(tx) : /emenda/i.test(tx);
+  };
+  return lista.filter((x) => x && semZ(x.numero) === semZ(i.numero) && Number(x.ano) === Number(i.ano) && Number.isFinite(Number(x.id)) && casa(x)).map((x) => Number(x.id)).slice(0, 3);
+}
