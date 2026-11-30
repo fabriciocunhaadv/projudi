@@ -527,3 +527,5 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 
 ## Extensão 5.6.4 (30/11/2026) — aviso quando a página perde a ligação
 - Usuário clicou em "Buscar pela extensão" e a aba não abriu. Causa provável: extensão atualizada com o Studio aberto (contexto invalidado; o erro era engolido). Agora `studio-base.js` avisa o app ("aperte Ctrl+F5"). Studio: texto do aviso vermelho atualizado (aguarda "Pode publicar").
+
+- Studio (não publicado): Caderno de Teses com abas numa linha só (nomes curtos, sem emblemas Novo/IA), cabeçalho mais baixo; botão "Injeção Ativa na IA" foi para a barra do editor.
