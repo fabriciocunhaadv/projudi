@@ -1078,7 +1078,9 @@
       chrome.runtime.sendMessage({ acao: "leis-abrir", pedidoId: String(pedido.pedidoId || ""), modo: pedido.modo === "teste" ? "teste" : pedido.modo === "fonte" ? "fonte" : "leis", leis: pedido.leis.slice(0, 40).map((l) => ({ id: l.id, nome: l.nome, url: l.url, rotulo: l.rotulo, tipo: l.tipo, esfera: l.esfera, ente: l.ente, numero: l.numero, ano: l.ano })), fontesBusca: Array.isArray(pedido.fontesBusca) ? pedido.fontesBusca.slice(0, 20).map((f) => ({ id: f.id, nome: f.nome, esfera: f.esfera, ente: f.ente, url: f.url, ativa: f.ativa })) : [] }, (r) => {
         if (chrome.runtime.lastError || !r?.ok) { el.dataset.projudiLeisFim = JSON.stringify({ pedidoId: pedido.pedidoId, erro: chrome.runtime.lastError?.message || r?.erro || "a extensão não abriu a busca" }); window.dispatchEvent(new Event("projudi:leis-fim")); }
       });
-    } catch (e) { /* pedido inválido */ }
+    } catch (e) {      // extensão atualizada com a página aberta (contexto invalidado): avisa o app em vez de ficar parado
+      try { el.dataset.projudiLeisFim = JSON.stringify({ pedidoId: "", modo: "fonte", erro: "a página perdeu a ligação com a extensão (ela foi atualizada). Aperte Ctrl+F5 no Studio e tente de novo." }); window.dispatchEvent(new Event("projudi:leis-fim")); } catch (e2) { /* sem como avisar */ }
+    }
   });
   const entregarFonte = async (m) => {      // arquivo (ou a falha) de UMA fonte pendente buscada pela extensão
     const el = document.documentElement, t0 = Date.now();

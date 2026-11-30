@@ -524,3 +524,6 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 ## Ideia SUSPENSA (30/11/2026): Painel Plus › "Assinadas pelo juiz"
 - O usuário pediu para pausar e voltar à versão anterior. A extensão ficou na **5.6.3** (a 5.7.0 foi desfeita por `git revert`; o commit `ad2ac89` guarda o código se quiserem retomar) e o Studio **não** publicou o nome do juiz.
 - Resumo da ideia: listar no Painel Plus as pré-análises cujo "Usuário Pré-Análise" é o juiz do gabinete (nome cadastrado no Studio) e permitir reanalisar na esteira (Inicie aqui com esses processos marcados).
+
+## Extensão 5.6.4 (30/11/2026) — aviso quando a página perde a ligação
+- Usuário clicou em "Buscar pela extensão" e a aba não abriu. Causa provável: extensão atualizada com o Studio aberto (contexto invalidado; o erro era engolido). Agora `studio-base.js` avisa o app ("aperte Ctrl+F5"). Studio: texto do aviso vermelho atualizado (aguarda "Pode publicar").
