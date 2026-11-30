@@ -15,9 +15,13 @@ with sync_playwright() as p:
     ops = pg.evaluate(f"[...{sh}.querySelectorAll('.sv button')].map(b=>[b.textContent,b.className])"); print(ops)
     assert len(ops) == 3 and ops[0][0].startswith("Juizado") and ops[1][1] == "s", ops   # (1ª = título é <b>, então os botões são 3 com Cancelar)
     pg.evaluate(f"{sh}.querySelectorAll('.sv button')[0].click()"); pg.wait_for_timeout(600)
+    # o simulador não devolve o tipo do ato: a janelinha pergunta o tipo (5.6.6) antes de lançar
+    assert "Qual é o tipo deste ato?" in pg.evaluate(f"{sh}.querySelector('.sv').innerText")
+    pg.evaluate(f"{sh}.querySelector('button[data-tipo-ato=\"Decisão\"]').click()"); pg.wait_for_timeout(600)
     m = pg.evaluate("window.__msgs.filter(x=>x.acao==='lancar-projudi')"); print(m and m[0].get('serventiaUrl'))
     assert m and m[0]["serventiaUrl"] == "https://projudi.tjgo.jus.br/A"
     pg.wait_for_timeout(300); pg.evaluate("window.__msgs.length=0")
+    assert m[0]["tipoEscolhido"] == "Decisão", m      # o tipo escolhido vai junto para a extensão
     pg.evaluate(f"{sh}.querySelector('button.p').click()"); pg.wait_for_timeout(500)
     pg.evaluate(f"{sh}.querySelector('.sv .c').click()"); pg.wait_for_timeout(500)
     assert not pg.evaluate("window.__msgs.filter(x=>x.acao==='lancar-projudi').length"), "Cancelar não pode lançar"

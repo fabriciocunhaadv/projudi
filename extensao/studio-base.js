@@ -1303,6 +1303,17 @@
       desenhar(); atualizar(); svLP.style.display = "flex"; busca.focus();
     });
   }
+  /** “Qual é o tipo deste ato?”: aparece só quando a minuta não traz o título (Despacho / Decisão / Sentença). Devolve "Despacho" | "Decisão" | "Sentença", "voltar" ou null. */
+  function escolherTipo({ nomeSv, voltar }) {
+    return new Promise((ok) => {
+      svLP.innerHTML = ""; const t = document.createElement("b"); t.textContent = "Qual é o tipo deste ato?"; svLP.appendChild(t);
+      const p = document.createElement("div"); p.className = "nota"; p.textContent = (nomeSv ? nomeSv + " · " : "") + "Não achei o título no alto da minuta (Despacho, Decisão ou Sentença). Escolha o tipo para continuar."; svLP.appendChild(p);
+      for (const tp of ["Despacho", "Decisão", "Sentença"]) { const b = document.createElement("button"); b.type = "button"; b.setAttribute("data-tipo-ato", tp); b.textContent = tp; b.onclick = () => { svLP.style.display = "none"; ok(tp); }; svLP.appendChild(b); }
+      if (voltar) { const v = document.createElement("button"); v.type = "button"; v.textContent = "Voltar"; v.onclick = () => { svLP.style.display = "none"; ok("voltar"); }; svLP.appendChild(v); }
+      const c = document.createElement("button"); c.type = "button"; c.className = "c"; c.textContent = "Cancelar"; c.onclick = () => { svLP.style.display = "none"; ok(null); }; svLP.appendChild(c);
+      svLP.style.display = "flex";
+    });
+  }
   btLP.onclick = async () => {
     try {
       // se o usuário ainda está digitando direto na minuta, fecha o campo (que salva sozinho) e espera a visão formatada voltar antes de ler
@@ -1315,7 +1326,7 @@
       if (!processo) { dizLP("Não achei o número do processo nesta tela.", true); return; }
       // em qual serventia do Projudi lançar? (só as que não estão ocultas na extensão); a última escolhida já vem marcada
       const hRes = painelResultado(), rotulo = hRes ? texto(hRes.parentElement).replace(/Resultado\s*&\s*An[aá]lise/i, "").trim().slice(0, 60) : "";      // rótulo do card (ex.: DECISÃO INTERLOCUTÓRIA)
-      let serventiaUrl = "", nomeSv = "", modeloNome = "", lembrar = false, infoModelos = null, sv = null;
+      let serventiaUrl = "", nomeSv = "", modeloNome = "", lembrar = false, infoModelos = null, sv = null, tipoEscolhido = "";
       try { sv = await chrome.runtime.sendMessage({ acao: "lancar-serventias", processo }); } catch (e) { /* sem lista: usa a serventia do processo, se a extensão a conhecer */ }
       etapa: for (;;) {
         // passo 1: a serventia
@@ -1330,8 +1341,16 @@
           serventiaUrl = esc.url; nomeSv = esc.nome;
         }
         // passo 2: o modelo (cada usuário tem os seus; quem tem “<Tipo> Padrão” segue como antes, sem pergunta extra)
-        modeloNome = ""; lembrar = false; infoModelos = null;
-        try { infoModelos = await chrome.runtime.sendMessage({ acao: "lancar-modelos", serventia: nomeSv, serventiaUrl, texto: texto2.slice(0, 4000), tituloAto: rotulo }); } catch (e) { /* sem a lista: tenta o padrão */ }
+        modeloNome = ""; lembrar = false; infoModelos = null; tipoEscolhido = "";
+        const pedirModelos = async () => { try { infoModelos = await chrome.runtime.sendMessage({ acao: "lancar-modelos", serventia: nomeSv, serventiaUrl, texto: texto2.slice(0, 4000), tituloAto: rotulo, tipoEscolhido }); } catch (e) { /* sem a lista: tenta o padrão */ } };
+        await pedirModelos();
+        // minuta sem título do ato (Despacho / Decisão / Sentença): em vez de dar erro, o usuário escolhe o tipo
+        if (!infoModelos?.tipo) {
+          const tp = await escolherTipo({ nomeSv, voltar: !!sv?.serventias?.length });
+          if (tp === "voltar") { if (sv?.serventias?.length) continue etapa; }
+          else if (!tp) return;
+          else { tipoEscolhido = tp; await pedirModelos(); }
+        }
         if (infoModelos?.ok && infoModelos.tipo) {
           // o usuário gosta de trocar de modelo: NUNCA vai sozinho; pergunta sempre (com botões para repetir o da última vez ou usar o padrão)
           {
@@ -1346,7 +1365,7 @@
       let r = null;
       for (let tentativa = 0; tentativa < 2; tentativa++) {
         btLP.disabled = true; dizLP("Iniciando…");
-        r = await Promise.race([chrome.runtime.sendMessage({ acao: "lancar-projudi", processo, serventiaUrl, texto: texto2, html, tituloAto: rotulo, modeloNome, lembrar }), new Promise((ok) => setTimeout(() => ok({ ok: false, erro: "a extensão não respondeu em 4 minutos; clique de novo (se persistir, recarregue o Projudi e esta aba)" }), 240000))]);
+        r = await Promise.race([chrome.runtime.sendMessage({ acao: "lancar-projudi", processo, serventiaUrl, texto: texto2, html, tituloAto: rotulo, modeloNome, lembrar, tipoEscolhido }), new Promise((ok) => setTimeout(() => ok({ ok: false, erro: "a extensão não respondeu em 4 minutos; clique de novo (se persistir, recarregue o Projudi e esta aba)" }), 240000))]);
         if (!r?.ok && r?.passo === "modelo" && !modeloNome && tentativa === 0) {      // o “<Tipo> Padrão” não existe no Projudi deste usuário: pergunta qual dos modelos dele usar e tenta de novo
           btLP.disabled = false; dizLP("");
           const e = await escolherModelo({ info: infoModelos?.ok ? infoModelos : { tipo: "", modelos: [], capturado: false }, nomeSv, aviso: `o Projudi não tem o modelo “${infoModelos?.tipo ? infoModelos.tipo + " Padrão" : "padrão"}” para você. Escolha (ou digite) o modelo que você usa.` });

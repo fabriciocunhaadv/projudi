@@ -105,8 +105,20 @@ with sync_playwright() as p:
     assert i2["capturado"] and i2["padrao"] == "Sentença Padrão" and i2["lembrado"] == "", i2
     i3 = sw.evaluate("m => lpModelosDisponiveis(m)", {"serventia": "Serventia que nunca foi lida", "serventiaUrl": "", "texto": "x", "tituloAto": "DESPACHO"}); print("F3", i3)
     assert not i3["capturado"] and i3["modelos"] == [] and i3["padrao"] == "", i3
+    # G) minuta SEM título do ato (5.6.6): o tipo escolhido pelo usuário vale; sem título e sem escolha, nada é adivinhado; tipo inválido é ignorado
+    FAM = {"serventia": "Montes Claros de Goiás - Vara de Família e Sucessões - GO", "serventiaUrl": "https://projudi.tjgo.jus.br/outra", "texto": "Providências\nzzz", "tituloAto": ""}
+    i4 = sw.evaluate("m => lpModelosDisponiveis(m)", {**FAM, "tipoEscolhido": "Sentença"}); print("G1", i4)
+    assert i4["tipo"] == "Sentença" and i4["padrao"] == "Sentença Padrão", i4
+    i5 = sw.evaluate("m => lpModelosDisponiveis(m)", FAM); assert i5["tipo"] == "" and i5["padrao"] == "", i5
+    i6 = sw.evaluate("m => lpModelosDisponiveis(m)", {**FAM, "tipoEscolhido": "Qualquer coisa"}); assert i6["tipo"] == "", i6
+    i7 = sw.evaluate("m => lpModelosDisponiveis(m)", {**FAM, "tituloAto": "SENTENÇA", "tipoEscolhido": "Despacho"}); assert i7["tipo"] == "Sentença", ("o título da minuta manda sobre a escolha", i7)
+    SEM = {**MIN, "tituloAto": "", "texto": "Providências\n" + "z" * 120, "html": ""}
+    r3 = sw.evaluate("m => lancarNoProjudi(m, null)", SEM); print("G2", r3)
+    assert not r3["ok"] and r3.get("passo") == "tipo" and "escolha o tipo" in r3["erro"], r3
     # sem aba do Projudi aberta: não cria aba nova
     aba.close(); r2 = sw.evaluate("m => lancarNoProjudi(m, null)", {**MIN, "html": ""})
     assert not r2["ok"] and "não há aba do Projudi" in r2["erro"], r2
+    r4 = sw.evaluate("m => lancarNoProjudi(m, null)", {**SEM, "tipoEscolhido": "Despacho"})      # com o tipo escolhido passa da checagem do tipo e só falha adiante (sem aba)
+    assert not r4["ok"] and r4.get("passo") != "tipo" and "não há aba do Projudi" in r4["erro"], r4
     ctx.close()
 print("OK")

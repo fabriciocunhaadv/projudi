@@ -236,8 +236,8 @@ const lpSemAc = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]
 const lpTipoCanon = (t) => { const x = lpSemAc(t); return /sentenc/.test(x) ? "Sentença" : /decis/.test(x) ? "Decisão" : /despach/.test(x) ? "Despacho" : ""; };
 const lpChaveLembrado = (serventiaUrl, tipo) => (serventiaUrl ? new URL(serventiaUrl, LP_BASE).href : "") + "|" + tipo;
 /** Que modelos o usuário tem nesta serventia (os que a extensão já leu em “Modelos do Projudi”), se existe o “<Tipo> Padrão” e qual escolha ele já deixou lembrada. */
-async function lpModelosDisponiveis({ serventia = "", serventiaUrl = "", texto = "", tituloAto = "" } = {}) {
-  const tipo = lpTipoDoAto(texto, tituloAto) || "";
+async function lpModelosDisponiveis({ serventia = "", serventiaUrl = "", texto = "", tituloAto = "", tipoEscolhido = "" } = {}) {
+  const tipo = lpTipoDoAto(texto, tituloAto) || lpTipoCanon(tipoEscolhido) || "";      // sem título claro na minuta, vale o tipo que o usuário escolheu na janelinha
   const { modelos } = await chrome.storage.local.get("modelos");
   const servs = modelos?.serventias || {}, norm = (s) => lpSemAc(s).replace(/\s*-\s*go\s*$/, ""), alvo = norm(serventia);
   const chave = alvo ? (Object.keys(servs).find((k) => norm(k) === alvo) || Object.keys(servs).find((k) => norm(k).includes(alvo) || alvo.includes(norm(k)))) : "";
@@ -356,8 +356,8 @@ async function lancarNoProjudi(m, abaStudio) {
   const ler = m.somenteLer === true;      // “Buscar minuta lançada”: só LÊ o editor da pré-análise (não escolhe Tipo nem Modelo, não escreve, não salva)
   if (!chave) return { ok: false, erro: ler ? "não achei o número do processo" : "não achei o número do processo na minuta aberta no Studio" };
   if (!ler && (!m.texto || m.texto.length < 50)) return { ok: false, erro: "a minuta está vazia" };
-  const tipoNome = ler ? "" : lpTipoDoAto(m.texto, m.tituloAto);
-  if (!ler && !tipoNome) return { ok: false, erro: "não consegui identificar se a minuta é despacho, decisão ou sentença (não achei o título do ato); confira o título no alto da minuta" };
+  const tipoNome = ler ? "" : (lpTipoDoAto(m.texto, m.tituloAto) || lpTipoCanon(m.tipoEscolhido));      // o título da minuta manda; sem ele, o tipo que o usuário escolheu na janelinha (nunca adivinha)
+  if (!ler && !tipoNome) return { ok: false, erro: "não consegui identificar se a minuta é despacho, decisão ou sentença (não achei o título do ato); clique em Lançar no Projudi de novo e escolha o tipo do ato", passo: "tipo" };
   const escolhido = String(m.modeloNome || "").replace(/\s+/g, " ").trim().slice(0, 200);      // o usuário (ou a escolha lembrada) indicou o modelo; senão, “<Tipo> Padrão”
   const modelo = tipoNome ? (escolhido || tipoNome + " Padrão") : "";
   // "Lançar no Projudi" tem prioridade sobre o que a extensão estiver fazendo na aba (lote, pré-análise, esteira): toma a vez dessas tarefas em vez de esperar por elas.
