@@ -532,3 +532,5 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 
 ## Extensão 5.6.5 — decretos antigos
 - Decreto 20.910/1932 não era achado: o Legisla Goiás só tem a Lei 20.910/2020 (outra norma). Para decretos anteriores a 2004 a extensão agora tenta também as pastas `decreto/antigos`, `1930-1949`, `1950-1969` e variações com maiúscula no Planalto/Novo Portal (não testado com a rede real).
+
+- Studio (não publicado): fonte estadual sem estado assume Goiás ao incluir (EC 65/2019 dava "informe o estado"); erro "não reconheci nenhum artigo" agora mostra quantas linhas leu e o começo do texto (Lei 11651/1991 do Legisla falhou: provável PDF-imagem ou texto fora do padrão; aguardando o diagnóstico).
