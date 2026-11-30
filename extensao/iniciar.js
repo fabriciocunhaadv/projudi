@@ -70,14 +70,6 @@ async function carregar() {
   const guardado = (await chrome.storage.local.get("iniciar_modo")).iniciar_modo;
   modo = guardado === "lupa" && !podeLupa() ? "studio" : [...MODOS_STUDIO, "agaia", "pdf"].includes(guardado) ? guardado : (perfilStudio === "magistrado" ? "lupa" : "studio");      // a Lupa só existe para magistrado (perfil do Studio)
   if (new URLSearchParams(location.search).get("lupa") && podeLupa()) { modo = "lupa"; passo = estado?.serventias?.length ? 3 : 1; }      // atalho do menu: abre já na Lupa
-  if (new URLSearchParams(location.search).get("selecao")) {      // vindo de "Assinadas pelo juiz": só estes processos marcados, pré-analisadas e já baixados incluídos
-    const sel = (await chrome.storage.local.get("iniciar_selecao")).iniciar_selecao;
-    if (sel?.processos?.length && Date.now() - (sel.ts || 0) < 6 * 3600_000) {
-      const quer = new Set(sel.processos.map(chaveProc));
-      selSit = { naoAnalisadas: false, preAnalisadas: true }; incluirFeitos = true;
-      excl = new Set(todosCand().filter((p) => !quer.has(chaveProc(p.processo))).map((p) => p.processo)); passo = 3;
-    }
-  }
   entrada = ((await chrome.storage.sync.get("esteiraConfig")).esteiraConfig || {}).entrada || "pdf";
   await carregarSituacao();
 }

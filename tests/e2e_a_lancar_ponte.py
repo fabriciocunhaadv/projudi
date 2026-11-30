@@ -18,9 +18,5 @@ with sync_playwright() as p:
     assert g[-1]["numeros"] == [], g
     pg.evaluate("() => { document.documentElement.dataset.assessorALancar = 'lixo{' }"); pg.wait_for_timeout(300)
     assert pg.evaluate("window.__gravado.filter(o => o.studio_a_lancar).length") == len(g), "lista ilegível não apaga a anterior"
-    # nome do juiz do gabinete (data-assessor-juizes -> studio_juizes)
-    pg.evaluate("() => { document.documentElement.dataset.assessorJuizes = JSON.stringify(['Dr. Rafael Machado de Souza']) }"); pg.wait_for_timeout(300)
-    j = pg.evaluate("window.__gravado.filter(o => o.studio_juizes).map(o => o.studio_juizes)")
-    assert j and j[-1]["nomes"] == ["Dr. Rafael Machado de Souza"], j
     b.close()
 print("OK")
