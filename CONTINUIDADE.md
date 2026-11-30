@@ -534,3 +534,7 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 - Decreto 20.910/1932 não era achado: o Legisla Goiás só tem a Lei 20.910/2020 (outra norma). Para decretos anteriores a 2004 a extensão agora tenta também as pastas `decreto/antigos`, `1930-1949`, `1950-1969` e variações com maiúscula no Planalto/Novo Portal (não testado com a rede real).
 
 - Studio (não publicado): fonte estadual sem estado assume Goiás ao incluir (EC 65/2019 dava "informe o estado"); erro "não reconheci nenhum artigo" agora mostra quantas linhas leu e o começo do texto (Lei 11651/1991 do Legisla falhou: provável PDF-imagem ou texto fora do padrão; aguardando o diagnóstico).
+
+## Ponte com o conector Eutrópio (30/11/2026)
+- Conector "Legislação Brasileira – Eutrópio" ligado à sessão (MCP; login do usuário). Cobre federal + jurisprudência (200 consultas/dia grátis); Goiás/TJGO/provimentos NÃO estão no acervo; texto vem com nível Confirmado/Reconstruído.
+- Plano em 3 passos: (1) botão "Exportar lista para consulta" nas Fontes pendentes (FEITO, não publicado); (2) Claude consulta o conector em lotes (mais citadas primeiro) e devolve arquivo de resultados; (3) botão "Importar resultados" (A FAZER após teste com ~20 fontes; marcar nível de confiança; súmulas/temas têm outro caminho). Pendente: ver termos de uso do Eutrópio para guardar texto em volume.
