@@ -15,7 +15,8 @@
     const dot = p.urgencia && p.urgencia < 3 ? `<span class="dot u${p.urgencia}" title="${esc(p.urgenciaTexto)}"></span>` : "";
     const num = p.url ? `<a href="${esc(new URL(p.url, BASE).href)}" target="_blank">${esc(p.processo)}</a>` : `<b>${esc(p.processo)}</b>`;
     const urg = p.urgencia && p.urgencia < 3 && p.urgenciaTexto ? `<span class="urgtxt">${esc(p.urgenciaTexto)}</span>` : "";
-    return `<td class="proc">${dot}${num} <button class="copiar" data-num="${esc(p.processo)}" title="Copiar número do processo">📋</button>${urg}</td>`;
+    const alanc = g.ALancar ? g.ALancar.selo(p.processo) : "";
+    return `<td class="proc">${dot}${num} <button class="copiar" data-num="${esc(p.processo)}" title="Copiar número do processo">📋</button>${alanc ? " " + alanc : ""}${urg}</td>`;
   }
 
   // tipo: "naoAnalisadas" | "preAnalisadas"

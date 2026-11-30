@@ -10,6 +10,10 @@
     if (window.top === window) {
       const guardarPerfil = () => { const d = document.documentElement.dataset, p = d.assessorPerfil, f = d.assessorFuncao === "assessor" || d.assessorFuncao === "estagiario" ? d.assessorFuncao : ""; if (p === "magistrado" || p === "assessor" || p === "superadmin") chrome.storage.local.set({ studio_perfil: { perfil: p, funcao: f, ts: Date.now() } }); };
       guardarPerfil();
+      // Processos do próprio usuário que já têm minuta no Studio e ainda não foram lançados no Projudi (o app publica em data-assessor-a-lancar): a extensão marca esses processos nas listas.
+      const guardarALancar = () => { try { const bruto = document.documentElement.dataset.assessorALancar; if (bruto === undefined) return; const n = JSON.parse(bruto); if (Array.isArray(n)) chrome.storage.local.set({ studio_a_lancar: { numeros: n.map(String).slice(0, 3000), ts: Date.now() } }); } catch (e) { /* lista ilegível: mantém a anterior */ } };
+      guardarALancar();
+      new MutationObserver(guardarALancar).observe(document.documentElement, { attributes: true, attributeFilter: ["data-assessor-a-lancar"] });
       new MutationObserver(guardarPerfil).observe(document.documentElement, { attributes: true, attributeFilter: ["data-assessor-perfil", "data-assessor-funcao"] });
     }
   } catch (e) { /* sem storage */ }

@@ -219,3 +219,5 @@ $("atualizar").onclick = () => { try { chrome.runtime.sendMessage({ acao: "verif
 (async () => { await ler(); desenhar();
   chrome.storage.onChanged.addListener(async (c, area) => { if (area === "local" && (c.estado || c.esteira_ordem || Object.keys(c).some((k) => k.startsWith("esteira_")))) { await ler(); desenhar(); } });
 })();
+
+addEventListener("a-lancar", () => desenhar());

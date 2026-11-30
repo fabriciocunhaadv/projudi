@@ -324,3 +324,5 @@ const nomeDaLupa = (sp) => (sp?.perfil === "magistrado" || sp?.perfil === "super
   $("atualizar").onclick = () => chrome.runtime.sendMessage({ acao: "verificar" });
   desenhar();
 })();
+
+addEventListener("a-lancar", () => { if (typeof desenhar === "function") desenhar(); });

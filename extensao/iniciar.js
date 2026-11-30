@@ -132,7 +132,7 @@ function telaPasso3() {      // escolher QUAIS processos serão enviados (pré-a
     const g = naLista.filter((p) => p.tipo === tipo).sort((a, b) => (diasDoProcesso(b) ?? -1) - (diasDoProcesso(a) ?? -1)); if (!g.length) return "";      // mais antigos primeiro (só a listagem; a ordem de envio continua a ordem de trabalho)
     const marc = g.filter((p) => !excl.has(p.processo)).length;
     return `<h3 class="gh"><label><input type="checkbox" data-todos="${tipo}" ${marc === g.length ? "checked" : ""}> ${nome}</label> <small>(${marc} de ${g.length} marcados · ${dica})</small></h3>` +
-      `<div class="tbw"><table class="tp"><thead><tr><th></th><th>Processo</th><th>Serventia</th><th>Classificador</th><th>Urgência</th><th class="dd">Dias</th><th></th></tr></thead><tbody>${g.map((p) => { const d = diasDoProcesso(p); return `<tr class="${excl.has(p.processo) ? "off" : ""}"><td><input type="checkbox" data-proc="${esc(p.processo)}" ${excl.has(p.processo) ? "" : "checked"}></td><td class="n">${esc(p.processo)}</td><td>${esc(curto(p.serventia))}</td><td>${esc(p.classificador || "(sem classificador)")}</td><td>${esc(p.urgenciaTexto || "")}</td><td class="dd ${d != null && d >= 30 ? "velho" : ""}" data-testid="iniciar-dias" title="dias desde o início do processo na sua fila">${d == null ? "" : d}</td><td>${feitoDe(p) ? '<span class="stt ok">já baixado</span>' : ""}</td></tr>`; }).join("")}</tbody></table></div>`;
+      `<div class="tbw"><table class="tp"><thead><tr><th></th><th>Processo</th><th>Serventia</th><th>Classificador</th><th>Urgência</th><th class="dd">Dias</th><th></th></tr></thead><tbody>${g.map((p) => { const d = diasDoProcesso(p); return `<tr class="${excl.has(p.processo) ? "off" : ""}"><td><input type="checkbox" data-proc="${esc(p.processo)}" ${excl.has(p.processo) ? "" : "checked"}></td><td class="n">${esc(p.processo)}</td><td>${esc(curto(p.serventia))}</td><td>${esc(p.classificador || "(sem classificador)")}</td><td>${esc(p.urgenciaTexto || "")}</td><td class="dd ${d != null && d >= 30 ? "velho" : ""}" data-testid="iniciar-dias" title="dias desde o início do processo na sua fila">${d == null ? "" : d}</td><td>${feitoDe(p) ? '<span class="stt ok">já baixado</span> ' : ""}${ALancar.selo(p.processo)}</td></tr>`; }).join("")}</tbody></table></div>`;
   }).join("");
   return moldura("Passo 3 de 6 · Quais processos enviar?", "Estes são os processos das serventias que você ligou. Marque os que quer enviar para análise.",
     `<div class="tbar"><span class="chip" data-testid="iniciar-marcados"><b>${dig(marcados)}</b>&nbsp;de ${dig(todos.filter(noFiltro).length)} marcados</span>` +
@@ -141,6 +141,7 @@ function telaPasso3() {      // escolher QUAIS processos serão enviados (pré-a
     `<div class="tbar"><label class="chk"><input type="checkbox" data-sit="naoAnalisadas" ${selSit.naoAnalisadas ? "checked" : ""}> Não analisadas <small>(${qtd("naoAnalisadas")})</small></label>` +
     `<label class="chk"><input type="checkbox" data-sit="preAnalisadas" ${selSit.preAnalisadas ? "checked" : ""}> Pré-analisadas <small>(${qtd("preAnalisadas")})</small></label>` +
     (feitos ? `<label class="chk"><input type="checkbox" data-feitos ${incluirFeitos ? "checked" : ""}> Incluir os já baixados / na esteira <small>(${feitos})</small></label>` : "") + `</div>` +
+    (() => { const n = ALancar.contar(todos.filter(noFiltro)); return n ? `<div class="line" data-testid="iniciar-a-lancar" style="margin:6px 0">📌 <span><b>${dig(n)}</b> processo${n === 1 ? "" : "s"} desta lista já ${n === 1 ? "tem" : "têm"} minuta no Studio aguardando lançamento no Projudi (marcado${n === 1 ? "" : "s"} com “no Studio, a lançar”).</span></div>` : ""; })() +
     (grupos || '<p class="sub" data-testid="iniciar-sem-processos">Nenhum processo com esse filtro.</p>'),
     { pode: marcados > 0, continuar: marcados ? `Continuar com ${dig(marcados)} →` : "Continuar →" });
 }
@@ -293,3 +294,5 @@ document.addEventListener("input", (e) => {      // filtro de texto do passo 3: 
   });
   setInterval(() => { if (passo === 1 && estado?.status === "ok") desenhar(); }, 60000);      // "há X min" se atualiza sozinho
 })();
+
+addEventListener("a-lancar", () => { if (!document.activeElement || document.activeElement.tagName !== "INPUT") desenhar(); });      // a lista do Studio chegou/mudou: refaz a tela

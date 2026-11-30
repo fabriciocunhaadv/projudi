@@ -153,6 +153,17 @@ with sync_playwright() as p:
     pg = passo4("assessor", "estagiario"); ok(pg.locator("[data-testid=iniciar-modo-lupa]").count() == 0, "estagiário (marcado): nenhuma Lupa"); pg.close()
     pg = passo4("assessor", ""); ok(pg.locator("[data-testid=iniciar-modo-lupa]").count() == 0, "sem marcação: nenhuma Lupa (como antes)"); pg.close()
     pg = passo4("magistrado", "assessor"); t = pg.inner_text("[data-testid=iniciar-modo-lupa]"); ok("Lupa do Magistrado" in t and "Assessor" not in t, "juiz que também foi marcado: vale a Lupa do Magistrado"); pg.close()
+    # ---- "📌 no Studio, a lançar": o Studio manda a lista dos processos do usuário que ainda não foram lançados; a extensão marca ----
+    sw.evaluate("(e) => chrome.storage.local.set({ estado: e, studio_perfil: { perfil: 'assessor', funcao: '', ts: Date.now() }, studio_a_lancar: { numeros: ['5000001-11.2026.8.09.0166'], ts: Date.now() } })", est2); sw.evaluate("() => chrome.storage.local.remove(['iniciar_job','iniciar_modo'])")
+    pg = abrir("iniciar.html"); pg.click("[data-acao=continuar]"); pg.click("[data-acao=continuar]"); pg.wait_for_timeout(500)
+    ok(pg.locator("[data-testid=selo-a-lancar]").count() == 1 and "no Studio, a lançar" in pg.inner_text("[data-testid=selo-a-lancar]"), "passo 3: o processo que está no Studio ganha o selo 'no Studio, a lançar'")
+    ok("1 processo" in pg.inner_text("[data-testid=iniciar-a-lancar]"), "passo 3: aviso com a quantidade")
+    sw.evaluate("() => chrome.storage.local.set({ studio_a_lancar: { numeros: [], ts: Date.now() } })"); pg.wait_for_timeout(700)
+    ok(pg.locator("[data-testid=selo-a-lancar]").count() == 0 and pg.locator("[data-testid=iniciar-a-lancar]").count() == 0, "lançou no Studio (lista vazia): o selo some sozinho")
+    pg.close()
+    sw.evaluate("() => chrome.storage.local.set({ studio_a_lancar: { numeros: ['5000001-11.2026.8.09.0166'], ts: Date.now() } })")
+    pp = abrir("painel.html", spy=False); pp.wait_for_selector("#enviarAgaia", timeout=15000); pp.wait_for_timeout(500)
+    ok(pp.locator("[data-testid=selo-a-lancar]").count() >= 1, "painel completo também marca o processo"); pp.close()
     # ---- atalho da Lupa no menu da extensão e no Painel Plus ----
     def menu(perfil, funcao):
         sw.evaluate("([e, pf, fn]) => chrome.storage.local.set({ estado: e, studio_perfil: { perfil: pf, funcao: fn, ts: Date.now() } })", [est2, perfil, funcao]); sw.evaluate("() => chrome.storage.local.remove(['iniciar_job','iniciar_modo'])")
