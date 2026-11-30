@@ -117,9 +117,21 @@ const clicarRefazer = (tabId) => chrome.scripting.executeScript({ target: { tabI
   if (!alvo) return "";
   alvo.click(); return "clicou";
 } }).then((r) => r.some((x) => x.result === "clicou")).catch(() => false);
-const MARCA = "ORIENTAÇÃO DO";      // trecho do título da orientação: serve para conferir se o texto está mesmo no editor (o editor do Projudi pode tirar atributos do HTML)
-// Escreve a orientação NO TOPO do editor. `exigirTexto`: só escreve depois que o editor já trouxe a minuta (o Projudi carrega o conteúdo depois de abrir e apagaria o que fosse escrito antes).
+const MARCA = "ORIENTAÇÃO DO";      // trecho do título da orientação: serve para conferir se o texto está mesmo no editor (o editor guarda acentos como &Ccedil; etc.: a conferência decodifica antes)
+// Escreve a orientação no editor, na posição certa: ABAIXO do cabeçalho/identificação do processo e ACIMA do título do ato (DECISÃO / SENTENÇA / DESPACHO).
+// `exigirTexto`: só escreve depois que o editor já trouxe a minuta (o Projudi carrega o conteúdo depois de abrir e apagaria o que fosse escrito antes).
 const escreverOrientacao = (tabId, html, exigirTexto) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", args: [html, exigirTexto, MARCA], func: (h, exigir, marca) => {
+  const txt = (x) => { try { return new DOMParser().parseFromString("<body>" + x + "</body>", "text/html").body.textContent || ""; } catch (e) { return String(x); } };
+  const montar = (atual) => {      // devolve o HTML do editor com a orientação antes do título do ato
+    try {
+      const d = new DOMParser().parseFromString("<body>" + atual + "</body>", "text/html"), frag = new DOMParser().parseFromString("<body>" + h + "</body>", "text/html").body;
+      const alvo = [...d.body.querySelectorAll("p,div,h1,h2,h3,h4,h5,h6")].find((e) => { const t = (e.textContent || "").replace(/\s+/g, " ").trim(); return t.length > 0 && t.length < 60 && /^(despacho|decis[ãa]o(\s+interlocut[óo]ria)?|senten[çc]a)\s*:?$/i.test(t); });
+      if (alvo) { for (const n of [...frag.childNodes]) alvo.parentNode.insertBefore(n, alvo); return d.body.innerHTML; }
+      const hrs = d.body.querySelectorAll("hr"); const ult = hrs.length ? hrs[Math.min(hrs.length, 2) - 1] : null;      // sem título reconhecido: depois da identificação (2º traço), senão no topo
+      if (ult) { let ref = ult; for (const n of [...frag.childNodes]) { ref.parentNode.insertBefore(n, ref.nextSibling); ref = n; } return d.body.innerHTML; }
+    } catch (e) { /* cai no topo */ }
+    return h + atual;
+  };
   try {
     const ck = window.CKEDITOR;
     if (ck && ck.instances) {
@@ -127,24 +139,25 @@ const escreverOrientacao = (tabId, html, exigirTexto) => chrome.scripting.execut
       for (const n of Object.keys(ck.instances)) { const i = ck.instances[n]; let d = ""; try { d = i.getData() || ""; } catch (e) { continue; } if (d.length > tam) { melhor = i; tam = d.length; } }
       if (melhor) {
         const atual = melhor.getData() || "";
-        if (atual.includes(marca)) return "ja";
-        if (exigir && atual.replace(/<[^>]*>/g, "").trim().length < 40) return "aguardar";      // o editor ainda está vazio: a minuta não chegou
-        melhor.setData(h + atual); return "ok";
+        if (txt(atual).includes(marca)) return "ja";
+        if (exigir && txt(atual).trim().length < 40) return "aguardar";      // o editor ainda está vazio: a minuta não chegou
+        melhor.setData(montar(atual)); return "ok";
       }
     }
-    if (window.tinymce && window.tinymce.activeEditor) { const e = window.tinymce.activeEditor, atual = e.getContent(); if (atual.includes(marca)) return "ja"; if (exigir && atual.replace(/<[^>]*>/g, "").trim().length < 40) return "aguardar"; e.setContent(h + atual); return "ok"; }
+    if (window.tinymce && window.tinymce.activeEditor) { const e = window.tinymce.activeEditor, atual = e.getContent(); if (txt(atual).includes(marca)) return "ja"; if (exigir && txt(atual).trim().length < 40) return "aguardar"; e.setContent(montar(atual)); return "ok"; }
     const ed = [...document.querySelectorAll("[contenteditable=true]")].find((e) => e.offsetParent !== null && e.innerText.length > 5);
-    if (ed) { if (ed.innerText.includes(marca)) return "ja"; ed.insertAdjacentHTML("afterbegin", h); return "ok"; }
+    if (ed) { if (ed.innerText.includes(marca)) return "ja"; ed.innerHTML = montar(ed.innerHTML); return "ok"; }
     const ta = [...document.querySelectorAll("textarea")].filter((e) => e.offsetParent !== null).sort((a, b) => b.value.length - a.value.length)[0];
-    if (ta) { const d = new DOMParser().parseFromString(h, "text/html"); const tx = d.body.textContent.trim(); if (ta.value.includes(marca)) return "ja"; ta.value = tx + "\n\n" + ta.value; ta.dispatchEvent(new Event("input", { bubbles: true })); return "texto"; }
+    if (ta) { const tx = txt(h).trim(); if (ta.value.includes(marca)) return "ja"; ta.value = tx + "\n\n" + ta.value; ta.dispatchEvent(new Event("input", { bubbles: true })); return "texto"; }
   } catch (e) { /* tenta o próximo quadro */ }
   return "";
 } }).then((r) => { const v = r.map((x) => x.result); return v.find((x) => x === "ok" || x === "texto") || v.find((x) => x === "ja") || v.find((x) => x === "aguardar") || ""; }).catch(() => "");
 // Confere se a orientação ficou mesmo no editor (e não foi apagada por um carregamento tardio da minuta).
 const orientacaoNoEditor = (tabId) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", args: [MARCA], func: (marca) => {
+  const txt = (x) => { try { return new DOMParser().parseFromString("<body>" + x + "</body>", "text/html").body.textContent || ""; } catch (e) { return String(x); } };
   try {
-    const ck = window.CKEDITOR; if (ck && ck.instances) { for (const n of Object.keys(ck.instances)) { try { if ((ck.instances[n].getData() || "").includes(marca)) return true; } catch (e) { /* próximo */ } } }
-    if (window.tinymce && window.tinymce.activeEditor && window.tinymce.activeEditor.getContent().includes(marca)) return true;
+    const ck = window.CKEDITOR; if (ck && ck.instances) { for (const n of Object.keys(ck.instances)) { try { if (txt(ck.instances[n].getData() || "").includes(marca)) return true; } catch (e) { /* próximo */ } } }
+    if (window.tinymce && window.tinymce.activeEditor && txt(window.tinymce.activeEditor.getContent()).includes(marca)) return true;
     if ([...document.querySelectorAll("[contenteditable=true]")].some((e) => e.innerText.includes(marca))) return true;
     if ([...document.querySelectorAll("textarea")].some((e) => e.value.includes(marca))) return true;
   } catch (e) { /* sem editor neste quadro */ }

@@ -10,9 +10,10 @@ LISTA = """<html><body><script>function abrirEd(p){ const f=document.createEleme
 <tr class="TabelaLinha1"><td>2</td><td><a href="BuscaProcesso?Id_Processo=2">6006074.21</a></td><td><button class="imgIcons" title="Visualizar" type="button" onclick="abrirEd(2);return false">v</button></td></tr></table></form></body></html>"""
 EDITOR = """<html><body><div id="divCorpo"><fieldset><legend> Texto Pré-Análise </legend><div id="divTextoEditor" class="divTextoEditor" style="display:block"><!--Configuracao_Projudi {"nomeArquivo":"despacho"} Configuracao_Projudi--><p style="text-align:center"><img src="data:image/png;base64,AAAA"><br><strong>PODER JUDICIÁRIO</strong><br>Juizado Especial Cível</p><hr><p>Natureza: CÍVEL<br>Processo nº: 5285460-70.2025.8.09.0166<br>Autor(es): Fulano</p><p style="text-align:center"><strong>DESPACHO</strong></p><p>Intime-se a parte autora&nbsp;para manifestar-se.</p><p>Segundo parágrafo.</p></div></fieldset><button type="button" id="bt-refazer" onclick="location.href='/refazer'">Refazer</button><button type="button" onclick="location.href='/descartar'">Descartar</button></div></body></html>"""
 REFAZER = """<html><body><h2>Refazer</h2><button id="salvar" onclick="fetch('/salvar')">Salvar</button><script>
-// editor que SE PARECE com o do Projudi: abre vazio e só carrega a minuta do estagiário ~2,5 s depois (apagando o que já tivesse sido escrito); ao gravar, remove atributos data-* (filtro de HTML)
-window.__ck='';window.CKEDITOR={instances:{e:{getData(){return window.__ck},setData(h){window.__ck=String(h).replace(/ data-[a-z-]+="[^"]*"/g,'')}}}};
-setTimeout(()=>{ window.__ck='<p>TEXTO DO ESTAGIARIO</p>'; }, 2500);
+// editor que SE PARECE com o do Projudi: abre vazio e só carrega a minuta ~2,5 s depois (apagando o que já tivesse sido escrito); getData devolve acentos como entidades (&Ccedil;) como o CKEditor
+const MINUTA='<p style="text-align:center"><img alt="brasao"/></p><p style="text-align:center"><strong>PODER JUDICI&Aacute;RIO DO ESTADO DE GOI&Aacute;S</strong></p><hr/><p><strong>Processo n&ordm;</strong> 6147998-20.2026.8.09.0166</p><p><strong>Requerido:</strong> Fulano</p><hr/><p style="text-align:center"><u><strong>DECIS&Atilde;O</strong></u></p><p>TEXTO DO ESTAGIARIO</p>';
+window.__ck='';window.CKEDITOR={instances:{e:{getData(){return window.__ck.replace(/Ç/g,'&Ccedil;').replace(/Ã/g,'&Atilde;')},setData(h){window.__ck=String(h)}}}};
+setTimeout(()=>{ window.__ck=MINUTA; }, 2500);
 </script></body></html>"""
 st = {"salvou": False, "descartou": False, "refazer": 0}
 
@@ -31,7 +32,7 @@ for f in ["minuta-pre.js", "projudi-aba.js"]:
     j = ext / f; j.write_text(j.read_text().replace("https://projudi.tjgo.jus.br/*", "http://localhost/*").replace("https://projudi.tjgo.jus.br/", "http://localhost:8783/"))
 srv = http.server.ThreadingHTTPServer(("localhost", 8783), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 exe = os.environ.get("CHROMIUM_PATH") or glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")[0]
-HTML = '<div data-orientacao-lupa="1"><p><span style="background-color:#ffff00;font-size:20pt;font-weight:bold;">ORIENTAÇÃO DO(A) ASSESSOR(A):</span></p><p><span style="background-color:#ffff00;font-size:20pt;font-weight:bold;">Corrigir o valor do dano moral.</span></p></div>'
+HTML = '<p><span style="font-size:20px"><strong><span style="background-color:#f1c40f">ORIENTAÇÃO DO(A) MAGISTRADO(A):</span></strong></span></p>\n<p><span style="font-size:20px"><strong><span style="background-color:#f1c40f">Corrigir o valor do dano moral.</span></strong></span></p>'
 falhas = []
 def ok(c, m):
     print(("ok: " if c else "FALHOU: ") + m); (c or falhas.append(m))
@@ -55,7 +56,8 @@ with sync_playwright() as p:
     ok(len(ed) == 1, "a aba ficou aberta na tela do Refazer")
     if ed:
         dado = ed[0].evaluate("() => window.__ck")
-        ok(dado.startswith('<div') and dado.find('ORIENTAÇÃO DO') < dado.find('TEXTO DO ESTAGIARIO') and "font-size:20pt" in dado and "background-color:#ffff00" in dado and "Corrigir o valor do dano moral." in dado, "a orientação está NO TOPO, amarela, 20 pt, em negrito")
+        ok("font-size:20px" in dado and "background-color:#f1c40f" in dado and "<strong>" in dado and "Corrigir o valor do dano moral." in dado, "orientação amarela (#f1c40f), 20px, em negrito")
+        ok(dado.find("Requerido:") < dado.find("ORIENTAÇÃO DO") < max(dado.find("DECISÃO"), dado.find("DECIS&Atilde;O")), "inserida ABAIXO da identificação do processo e ACIMA do título (DECISÃO)")
         ok("TEXTO DO ESTAGIARIO" in dado, "o texto do estagiário continua logo abaixo")
     ok(not st["salvou"] and not st["descartou"], "não salvou nem descartou nada")
     fim2, pg2 = rodar("9999999-99.2026.8.09.0000")
