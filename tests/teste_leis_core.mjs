@@ -76,3 +76,18 @@ console.log("OK permissões pedidas");
   console.assert(urlBuscaLegisla(i) === "https://legisla.casacivil.go.gov.br/api/v2/pesquisa/legislacoes?numero=11651&ano=1991" && urlPdfLegisla(119100).endsWith("/119100/pdf"), "endereços da busca e do PDF");
   console.log("ok: Legisla Goiás");
 }
+// ---- endereços do Planalto que o conector de legislação (Eutrópio) confirmou para atos de épocas diferentes: a extensão tem de tentar cada um
+{
+  const { urlsFederais } = await import("../extensao/leis-core.js");
+  const P = "https://www.planalto.gov.br/ccivil_03/";
+  const casos = [
+    [{ tipo: "decreto", numero: "20910", ano: 1932 }, "decreto/1930-1949/d20910.htm"],
+    [{ tipo: "lei", numero: "8213", ano: 1991 }, "leis/l8213cons.htm"], [{ tipo: "lei", numero: "6435", ano: 1977 }, "leis/l6435.htm"],
+    [{ tipo: "lei", numero: "4771", ano: 1965 }, "leis/l4771.htm"], [{ tipo: "lei", numero: "9717", ano: 1998 }, "leis/l9717.htm"],
+    [{ tipo: "lei", numero: "11101", ano: 2005 }, "_ato2004-2006/2005/lei/l11101.htm"], [{ tipo: "lei", numero: "13303", ano: 2016 }, "_ato2015-2018/2016/lei/l13303.htm"],
+    [{ tipo: "lei", numero: "14973", ano: 2024 }, "_ato2023-2026/2024/lei/l14973.htm"], [{ tipo: "decreto-lei", numero: "3689", ano: 1941 }, "decreto-lei/del3689.htm"],
+    [{ tipo: "lei complementar", numero: "101", ano: 2000 }, "leis/lcp/lcp101.htm"], [{ tipo: "decreto", numero: "3048", ano: 1999 }, "decreto/d3048.htm"],
+  ];
+  for (const [i, fim] of casos) assert.ok(urlsFederais(i).includes(P + fim), `${i.tipo} ${i.numero}/${i.ano}: falta ${fim}`);
+  console.log("OK endereços federais confirmados pelo conector");
+}
