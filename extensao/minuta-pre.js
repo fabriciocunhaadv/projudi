@@ -117,32 +117,60 @@ const clicarRefazer = (tabId) => chrome.scripting.executeScript({ target: { tabI
   if (!alvo) return "";
   alvo.click(); return "clicou";
 } }).then((r) => r.some((x) => x.result === "clicou")).catch(() => false);
-const escreverOrientacao = (tabId, html) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", args: [html], func: (h) => {
+const MARCA = "ORIENTAÇÃO DO";      // trecho do título da orientação: serve para conferir se o texto está mesmo no editor (o editor do Projudi pode tirar atributos do HTML)
+// Escreve a orientação NO TOPO do editor. `exigirTexto`: só escreve depois que o editor já trouxe a minuta (o Projudi carrega o conteúdo depois de abrir e apagaria o que fosse escrito antes).
+const escreverOrientacao = (tabId, html, exigirTexto) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", args: [html, exigirTexto, MARCA], func: (h, exigir, marca) => {
   try {
     const ck = window.CKEDITOR;
-    if (ck && ck.instances) { const n = Object.keys(ck.instances)[0]; if (n) { const i = ck.instances[n]; if (i.getData().includes("data-orientacao-lupa")) return "ja"; i.setData(h + i.getData()); return "ok"; } }
-    if (window.tinymce && window.tinymce.activeEditor) { const e = window.tinymce.activeEditor; if (e.getContent().includes("data-orientacao-lupa")) return "ja"; e.setContent(h + e.getContent()); return "ok"; }
+    if (ck && ck.instances) {
+      let melhor = null, tam = -1;
+      for (const n of Object.keys(ck.instances)) { const i = ck.instances[n]; let d = ""; try { d = i.getData() || ""; } catch (e) { continue; } if (d.length > tam) { melhor = i; tam = d.length; } }
+      if (melhor) {
+        const atual = melhor.getData() || "";
+        if (atual.includes(marca)) return "ja";
+        if (exigir && atual.replace(/<[^>]*>/g, "").trim().length < 40) return "aguardar";      // o editor ainda está vazio: a minuta não chegou
+        melhor.setData(h + atual); return "ok";
+      }
+    }
+    if (window.tinymce && window.tinymce.activeEditor) { const e = window.tinymce.activeEditor, atual = e.getContent(); if (atual.includes(marca)) return "ja"; if (exigir && atual.replace(/<[^>]*>/g, "").trim().length < 40) return "aguardar"; e.setContent(h + atual); return "ok"; }
     const ed = [...document.querySelectorAll("[contenteditable=true]")].find((e) => e.offsetParent !== null && e.innerText.length > 5);
-    if (ed) { if (ed.innerHTML.includes("data-orientacao-lupa")) return "ja"; ed.insertAdjacentHTML("afterbegin", h); return "ok"; }
+    if (ed) { if (ed.innerText.includes(marca)) return "ja"; ed.insertAdjacentHTML("afterbegin", h); return "ok"; }
     const ta = [...document.querySelectorAll("textarea")].filter((e) => e.offsetParent !== null).sort((a, b) => b.value.length - a.value.length)[0];
-    if (ta) { const d = new DOMParser().parseFromString(h, "text/html"); const tx = d.body.textContent.trim(); if (ta.value.includes(tx)) return "ja"; ta.value = tx + "\n\n" + ta.value; ta.dispatchEvent(new Event("input", { bubbles: true })); return "texto"; }
+    if (ta) { const d = new DOMParser().parseFromString(h, "text/html"); const tx = d.body.textContent.trim(); if (ta.value.includes(marca)) return "ja"; ta.value = tx + "\n\n" + ta.value; ta.dispatchEvent(new Event("input", { bubbles: true })); return "texto"; }
   } catch (e) { /* tenta o próximo quadro */ }
   return "";
-} }).then((r) => r.map((x) => x.result).find((x) => x === "ok" || x === "ja" || x === "texto") || "").catch(() => "");
+} }).then((r) => { const v = r.map((x) => x.result); return v.find((x) => x === "ok" || x === "texto") || v.find((x) => x === "ja") || v.find((x) => x === "aguardar") || ""; }).catch(() => "");
+// Confere se a orientação ficou mesmo no editor (e não foi apagada por um carregamento tardio da minuta).
+const orientacaoNoEditor = (tabId) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", args: [MARCA], func: (marca) => {
+  try {
+    const ck = window.CKEDITOR; if (ck && ck.instances) { for (const n of Object.keys(ck.instances)) { try { if ((ck.instances[n].getData() || "").includes(marca)) return true; } catch (e) { /* próximo */ } } }
+    if (window.tinymce && window.tinymce.activeEditor && window.tinymce.activeEditor.getContent().includes(marca)) return true;
+    if ([...document.querySelectorAll("[contenteditable=true]")].some((e) => e.innerText.includes(marca))) return true;
+    if ([...document.querySelectorAll("textarea")].some((e) => e.value.includes(marca))) return true;
+  } catch (e) { /* sem editor neste quadro */ }
+  return false;
+} }).then((r) => r.some((x) => x.result === true)).catch(() => false);
 async function inserirNoRefazer(tabId, idDoEditor, candidatas, extra) {
   const clicou = await clicarRefazer(idDoEditor) || await clicarRefazer(tabId);
   if (!clicou) return { texto: "", motivo: "abri a minuta, mas não achei o botão Refazer nessa tela", inserido: false };
-  for (let k = 0; k < 40; k++) {
+  let escreveu = "", abaDoEditor = null;
+  for (let k = 0; k < 60; k++) {
     await dorme(750);
     const ids = [...new Set([idDoEditor, ...candidatas])];
     const lista = await chrome.tabs.query({ url: "https://projudi.tjgo.jus.br/*" }).catch(() => []);      // o Refazer pode abrir o editor em outra aba
     for (const t of lista) if (!ids.includes(t.id)) ids.push(t.id);
     for (const id of ids) {
-      const r = await escreverOrientacao(id, extra.refazerHtml);
-      if (r) { if (extra.manter) extra.manter.id = id; return { texto: "", motivo: "", inserido: true, escreveu: r }; }
+      const r = await escreverOrientacao(id, extra.refazerHtml, k < 30);      // nos primeiros ~22 s espera a minuta chegar ao editor; depois aceita o editor como está
+      if (r === "ok" || r === "texto" || r === "ja") { escreveu = r; abaDoEditor = id; break; }
+    }
+    if (escreveu) {
+      // espera um pouco e confere que o texto continua lá (um carregamento tardio do Projudi poderia apagá-lo); se sumiu, escreve de novo
+      await dorme(2500);
+      if (await orientacaoNoEditor(abaDoEditor)) { if (extra.manter) extra.manter.id = abaDoEditor; return { texto: "", motivo: "", inserido: true, escreveu }; }
+      escreveu = ""; abaDoEditor = null;
     }
   }
-  return { texto: "", motivo: "cliquei em Refazer, mas não achei onde escrever (o editor não abriu)", inserido: false };
+  return { texto: "", motivo: "cliquei em Refazer, mas não consegui deixar o texto no editor (o editor não abriu ou apagou o que foi escrito)", inserido: false };
 }
 /** Leva a orientação (HTML já formatado) ao Refazer da pré-análise do processo e deixa a aba aberta, à frente, para a pessoa editar. */
 export async function devolverParaRefazer(item, opcoes = {}) {
