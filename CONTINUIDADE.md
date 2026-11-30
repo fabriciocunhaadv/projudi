@@ -520,3 +520,7 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 - `leis-core.js`: `elegivelLegisla` (lei, lei complementar, decreto, emenda; estadual de Goiás ou a confirmar), `urlBuscaLegisla` (`…/api/v2/pesquisa/legislacoes?numero=N&ano=A`), `idsDaBuscaLegisla` (só o ato com MESMO número, ano e tipo; ignora outro ano e decreto quando se pede lei), `urlPdfLegisla` (`…/{id}/pdf`); `origensDosSitesDeFonte` passa a pedir permissão do Legisla quando há item de Goiás. `leis.js` `buscarFonte`: depois do Planalto/portal e antes das listagens configuradas, tenta o Legisla (mesma lógica do `server/coletorEstadual.ts`, que o servidor já usava). O navegador do usuário não é bloqueado como o servidor.
 - **Falta**: Constituição Estadual de Goiás (`/constituicao-estadual` é uma página JavaScript; o endereço do texto/PDF ainda não foi informado), provimentos, resoluções e leis municipais.
 - Testes: `tests/teste_leis_core.mjs`, `tests/e2e_fontes_pendentes.py` (Legisla simulado, com atos de outro ano/tipo que não podem ser usados).
+
+## Ideia SUSPENSA (30/11/2026): Painel Plus › "Assinadas pelo juiz"
+- O usuário pediu para pausar e voltar à versão anterior. A extensão ficou na **5.6.3** (a 5.7.0 foi desfeita por `git revert`; o commit `ad2ac89` guarda o código se quiserem retomar) e o Studio **não** publicou o nome do juiz.
+- Resumo da ideia: listar no Painel Plus as pré-análises cujo "Usuário Pré-Análise" é o juiz do gabinete (nome cadastrado no Studio) e permitir reanalisar na esteira (Inicie aqui com esses processos marcados).
