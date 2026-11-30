@@ -83,6 +83,7 @@ export function urlsFederais({ tipo, numero, ano }) {
     out.push(f ? `${P}_ato${f}/${a}/lei/lcp/lcp${n}.htm` : `${P}leis/lcp/lcp${n}.htm`, `${P}leis/lcp/lcp${n}.htm`, `${P}leis/lcp/lcp${n}compilado.htm`);
   } else if (tipo === "decreto") {
     out.push(f ? `${P}_ato${f}/${a}/decreto/d${n}.htm` : `${P}decreto/d${n}.htm`, `${P}decreto/d${n}.htm`);
+    if (!f) out.push(`${P}decreto/antigos/d${n}.htm`, `${P}decreto/antigos/D${n}.htm`, `${P}decreto/D${n}.htm`, ...(a >= 1930 && a <= 1949 ? [`${P}decreto/1930-1949/d${n}.htm`, `${P}decreto/1930-1949/D${n}.htm`] : a >= 1950 && a <= 1969 ? [`${P}decreto/1950-1969/d${n}.htm`, `${P}decreto/1950-1969/D${n}.htm`] : []));      // decretos antigos (anteriores a 2004): o Planalto usa pastas e maiúsculas diferentes
   } else if (tipo === "decreto-lei") {
     out.push(`${P}decreto-lei/del${n}.htm`, `${P}decreto-lei/del${n}compilado.htm`);
   } else if (tipo === "medida provisória") {

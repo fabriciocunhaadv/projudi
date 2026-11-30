@@ -529,3 +529,6 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 - Usuário clicou em "Buscar pela extensão" e a aba não abriu. Causa provável: extensão atualizada com o Studio aberto (contexto invalidado; o erro era engolido). Agora `studio-base.js` avisa o app ("aperte Ctrl+F5"). Studio: texto do aviso vermelho atualizado (aguarda "Pode publicar").
 
 - Studio (não publicado): Caderno de Teses com abas numa linha só (nomes curtos, sem emblemas Novo/IA), cabeçalho mais baixo; botão "Injeção Ativa na IA" foi para a barra do editor.
+
+## Extensão 5.6.5 — decretos antigos
+- Decreto 20.910/1932 não era achado: o Legisla Goiás só tem a Lei 20.910/2020 (outra norma). Para decretos anteriores a 2004 a extensão agora tenta também as pastas `decreto/antigos`, `1930-1949`, `1950-1969` e variações com maiúscula no Planalto/Novo Portal (não testado com a rede real).
