@@ -13,6 +13,10 @@
       // Processos do próprio usuário que já têm minuta no Studio e ainda não foram lançados no Projudi (o app publica em data-assessor-a-lancar): a extensão marca esses processos nas listas.
       const guardarALancar = () => { try { const bruto = document.documentElement.dataset.assessorALancar; if (bruto === undefined) return; const n = JSON.parse(bruto); if (Array.isArray(n)) chrome.storage.local.set({ studio_a_lancar: { numeros: n.map(String).slice(0, 3000), ts: Date.now() } }); } catch (e) { /* lista ilegível: mantém a anterior */ } };
       guardarALancar();
+      // Nome(s) do(s) magistrado(s) do gabinete, como cadastrado no Studio (data-assessor-juizes): a extensão usa para listar as pré-análises assinadas pelo juiz.
+      const guardarJuizes = () => { try { const bruto = document.documentElement.dataset.assessorJuizes; if (bruto === undefined) return; const n = JSON.parse(bruto); if (Array.isArray(n)) chrome.storage.local.set({ studio_juizes: { nomes: n.map(String).slice(0, 5), ts: Date.now() } }); } catch (e) { /* ilegível: mantém */ } };
+      guardarJuizes();
+      new MutationObserver(guardarJuizes).observe(document.documentElement, { attributes: true, attributeFilter: ["data-assessor-juizes"] });
       new MutationObserver(guardarALancar).observe(document.documentElement, { attributes: true, attributeFilter: ["data-assessor-a-lancar"] });
       new MutationObserver(guardarPerfil).observe(document.documentElement, { attributes: true, attributeFilter: ["data-assessor-perfil", "data-assessor-funcao"] });
     }

@@ -1,6 +1,7 @@
 // Painel Plus: visão geral do usuário, só com dados que a extensão JÁ tem no navegador dele
 // (conclusos lidos do Projudi pelo painel completo + fila da esteira). Nada é enviado para fora.
 import { todos as todosDaEsteira, ROTULO } from "./esteira-banco.js";
+import { assinadasPeloJuiz } from "./juiz-core.js";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const BASE = "https://projudi.tjgo.jus.br/";
@@ -42,7 +43,7 @@ function desenharFerramentas() {
   $("ferramentas").innerHTML = FERRAMENTAS.map((f, i) => f.href || f.studio ? `<a class="tile" data-f="${i}" href="${f.studio ? "https://judicial-mysql.assessor.net.br/" : esc(f.href)}" target="_blank" data-testid="plus-tile-${i}">${esc(f.t)}<small>${esc(f.d)}</small></a>` : `<button class="tile" data-f="${i}" data-testid="plus-tile-${i}">${esc(f.t)}<small>${esc(f.d)}</small></button>`).join("");
   $("ferramentas").querySelectorAll("button.tile").forEach((b) => (b.onclick = () => trocarAba(FERRAMENTAS[b.dataset.f].aba)));
 }
-const PAINEIS = { geral: ["geral", "tabGeral"], procs: ["procs", "tabProcs"], config: ["config", "tabConfig"], analise: ["analise", "tabAnalise"] };
+const PAINEIS = { geral: ["geral", "tabGeral"], procs: ["procs", "tabProcs"], config: ["config", "tabConfig"], analise: ["analise", "tabAnalise"], juiz: ["juiz", "tabJuiz"] };
 function trocarAba(nome) {
   aba = nome;
   for (const [k, [painel, tab]] of Object.entries(PAINEIS)) { $(painel).hidden = k !== nome; $(tab).classList.toggle("on", k === nome); }
@@ -51,6 +52,7 @@ function trocarAba(nome) {
 }
 for (const [k, [, tab]] of Object.entries(PAINEIS)) $(tab).onclick = (e) => { e.preventDefault(); trocarAba(k); };
 const ler = async () => {
+  await juizesDoStudio();
   estado = (await chrome.storage.local.get("estado")).estado || null;
   try { itens = await todosDaEsteira(); } catch { itens = []; }
   try { automacao = (await chrome.storage.sync.get("automacao")).automacao || {}; favoritas = (await chrome.storage.sync.get({ plus_favoritas: [] })).plus_favoritas; ocultas = (await chrome.storage.sync.get({ ocultas: { servs: [], cargos: [] } })).ocultas; } catch { /* sem sync */ }
@@ -73,6 +75,9 @@ function desenharCartoes() {
     fila: it.filter((i) => grupo(i) === "fila").length, prontas: it.filter((i) => grupo(i) === "prontas").length, erro: it.filter((i) => grupo(i) === "erro").length };
   $("cartoes").innerHTML = CARTOES.map((c) => `<button class="cartao${filtroCartao === c.id ? " sel" : ""}" data-c="${c.id}" data-testid="plus-cartao-${c.id}" title="${esc(c.dica)}"><i style="background:${c.cor}"></i><b>${val[c.id]}</b><span>${c.rotulo}</span></button>`).join("");
   $("cartoes").querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { filtroCartao = filtroCartao === b.dataset.c ? "" : b.dataset.c; desenhar(); }));
+  const nj = juizes.length ? assinadas().length : null;      // cartão de destaque: pré-análises assinadas pelo juiz
+  $("cartoes").insertAdjacentHTML("beforeend", `<button class="cartao juiz" data-testid="plus-cartao-juiz" title="Pré-análises que o juiz assinou com observações para corrigir"><i style="background:#fff"></i><b>${nj === null ? "—" : nj}</b><span>⚖ Assinadas pelo juiz${nj === null ? " (abra o Studio)" : " — aguardando correção"}</span></button>`);
+  $("cartoes").querySelector(".juiz").onclick = () => trocarAba("juiz");
 }
 function desenharFila() {
   let lista = itensFiltrados().filter((i) => grupo(i) || i.estado === "concluido");
@@ -199,7 +204,31 @@ function desenharConfig() {
   $("cConteudo").querySelectorAll("[data-c-arq]").forEach((x) => (x.onchange = () => grava(x.dataset.cArq, "arquivoModelos", x.value.trim())));
   $("cConteudo").querySelectorAll("[data-c-agaia]").forEach((x) => (x.onchange = () => grava(x.dataset.cAgaia, "promptAgaia", x.value.trim())));
 }
-function desenharAbaAtual() { if (aba === "procs") desenharProcessos(); else if (aba === "config") desenharConfig(); }
+// ----- ⚖ Assinadas pelo juiz: pré-análises que o juiz assinou (saíram do nome do assessor) com observações para corrigir; dá para reanalisar na esteira -----
+let juizes = [], selJuiz = new Set();
+const juizesDoStudio = async () => { try { const v = (await chrome.storage.local.get("studio_juizes")).studio_juizes; juizes = Array.isArray(v?.nomes) ? v.nomes : []; } catch { juizes = []; } };
+const assinadas = () => assinadasPeloJuiz(unicas(), juizes);
+function desenharJuiz() {
+  const lista = assinadas(), n = lista.length;
+  $("juizN").textContent = juizes.length ? `(${n})` : "";
+  $("juizInfo").textContent = juizes.length ? `${n} processo(s)` : "";
+  $("juizExplica").innerHTML = juizes.length
+    ? `Estas pré-análises saíram do nome do assessor e estão no nome de <b>${esc(juizes.join(" · "))}</b> (o juiz cadastrado no Studio): ele as assinou com observações para corrigir. Marque e clique em <b>Reanalisar</b> para refazer na esteira.`
+    : "Ainda não sei quem é o juiz do seu gabinete: <b>abra o Studio</b> (basta abrir uma vez) para a extensão receber o nome do magistrado cadastrado lá.";
+  $("juizAcoes").hidden = !n;
+  $("juizLista").innerHTML = !juizes.length ? "" : !n ? '<p class="dica" data-testid="plus-juiz-vazio">Nenhuma pré-análise está assinada pelo juiz agora (conforme a última leitura do Projudi).</p>'
+    : `<table class="tp"><thead><tr><th></th><th>Processo</th><th>Serventia</th><th>Assinada por</th><th>Data da pré-análise</th><th>Dias</th></tr></thead><tbody>${lista.map((p) => { const k = p.processo, d = Math.max(0, Math.floor((Date.now() - Ordenar.ms(p.dataPreAnalise || p.dataInicio)) / 86400000)); return `<tr data-testid="plus-juiz-linha"><td><input type="checkbox" data-jp="${esc(k)}" ${selJuiz.has(k) ? "checked" : ""}></td><td><b>${p.url ? `<a href="${esc(new URL(p.url, "https://projudi.tjgo.jus.br/").href)}" target="_blank">${esc(k)}</a>` : esc(k)}</b></td><td>${esc(p.serventia)}</td><td>${esc(p.usuarioPreAnalise)}</td><td>${esc(p.dataPreAnalise)}</td><td>${Number.isFinite(d) ? d : ""}</td></tr>`; }).join("")}</tbody></table>`;
+  $("juizLista").querySelectorAll("[data-jp]").forEach((c) => (c.onchange = () => { c.checked ? selJuiz.add(c.dataset.jp) : selJuiz.delete(c.dataset.jp); $("juizReanalisar").textContent = `🔁 Reanalisar os marcados na esteira (${selJuiz.size})`; }));
+  $("juizReanalisar").textContent = `🔁 Reanalisar os marcados na esteira (${selJuiz.size})`;
+}
+$("juizTodos").onclick = () => { const l = assinadas(); const todos = l.every((p) => selJuiz.has(p.processo)); selJuiz = new Set(todos ? [] : l.map((p) => p.processo)); desenharJuiz(); };
+$("juizCopiar").onclick = async () => { const t = (selJuiz.size ? [...selJuiz] : assinadas().map((p) => p.processo)).join("\n"); try { await navigator.clipboard.writeText(t); $("juizCopiar").textContent = "✔ Copiado"; setTimeout(() => ($("juizCopiar").textContent = "Copiar números"), 2000); } catch { /* sem permissão */ } };
+$("juizReanalisar").onclick = async () => {      // abre o passo a passo de sempre, já com estes processos marcados (o usuário escolhe a IA e o prompt)
+  const marcados = [...selJuiz]; if (!marcados.length) return;
+  await chrome.storage.local.set({ iniciar_selecao: { processos: marcados, ts: Date.now() } });
+  $("quadro").src = "iniciar.html?embutido=1&selecao=1&t=" + Date.now(); trocarAba("analise");
+};
+function desenharAbaAtual() { if (aba === "procs") desenharProcessos(); else if (aba === "config") desenharConfig(); else if (aba === "juiz") desenharJuiz(); }
 function desenhar() { desenharFerramentas(); desenharOcultas(); desenharClassificadores(); desenharAbaAtual(); desenharAviso(); preencherFiltros(); desenharCartoes(); desenharFila(); desenharServentias(); desenharFavoritas(); desenharRecentes(); ligarAbrir(); }
 function ligarAbrir() {
   document.querySelectorAll(".abrir-proc").forEach((a) => (a.onclick = async () => {
@@ -221,3 +250,5 @@ $("atualizar").onclick = () => { try { chrome.runtime.sendMessage({ acao: "verif
 })();
 
 addEventListener("a-lancar", () => desenhar());
+
+chrome.storage.onChanged.addListener(async (c, area) => { if (area === "local" && c.studio_juizes) { await juizesDoStudio(); desenhar(); } });

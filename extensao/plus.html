@@ -4,6 +4,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conclusões Projudi — Painel Plus</title>
 <style>
+.aba-juiz { background: linear-gradient(135deg, #f59e0b, #d97706) !important; color: #fff !important; box-shadow: 0 0 0 2px #fde68a, 0 0 14px #f59e0b99; animation: brilhoJuiz 2.4s ease-in-out infinite; }
+.aba-juiz.on { outline: 2px solid #92400e; }
+@keyframes brilhoJuiz { 0%, 100% { box-shadow: 0 0 0 2px #fde68a, 0 0 8px #f59e0b66; } 50% { box-shadow: 0 0 0 3px #fde68a, 0 0 18px #f59e0bcc; } }
+@media (prefers-reduced-motion: reduce) { .aba-juiz { animation: none; } }
+.cartao.juiz { background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; border-color: #b45309; box-shadow: 0 0 0 3px #fde68a, 0 0 18px #f59e0b99; }
+.cartao.juiz span { color: #fff; }
   body { padding: 0 !important; }
   .plus { max-width: 1280px; margin: 0 auto; padding: 20px 28px 48px; }
   .barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
@@ -55,6 +61,7 @@
     <a href="#" id="tabProcs" class="aba" data-testid="plus-aba-procs">Processos</a>
     <a href="#" id="tabConfig" class="aba" data-testid="plus-aba-config">Minhas serventias</a>
     <a href="#" id="tabAnalise" class="aba" data-testid="plus-aba-analise">Mandar para análise</a>
+    <a href="#" id="tabJuiz" class="aba aba-juiz" data-testid="plus-aba-juiz" title="Pré-análises que o juiz assinou com observações para corrigir">⚖ Assinadas pelo juiz <b id="juizN"></b></a>
     <span id="quando"></span>
   </header>
   <div class="barra">
@@ -93,6 +100,18 @@
     <datalist id="dlPrompts"></datalist>
     <div class="bloco"><h2>Minhas serventias e prompts <small id="cfgInfo"></small> <button class="mini-btn" id="cPromptsRec" data-testid="plus-c-prompts-rec" title="Lê de novo a lista de prompts do Studio aberto">↻ Atualizar prompts do Studio</button></h2><div id="cPromptsInfo" class="dica" style="padding:6px 16px" data-testid="plus-c-prompts-info"></div><div id="cConteudo" data-testid="plus-c-conteudo" style="overflow-x:auto"></div></div>
     <p><button class="primary" id="cIr" data-testid="plus-c-ir">Mandar processos para análise →</button></p>
+  </section>
+  <section id="juiz" hidden data-testid="plus-juiz">
+    <div class="bloco" style="border-color:#f59e0b">
+      <h2>⚖ Pré-análises assinadas pelo juiz <small id="juizInfo"></small></h2>
+      <p class="dica" id="juizExplica"></p>
+      <div id="juizLista" data-testid="plus-juiz-lista"></div>
+      <div id="juizAcoes" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap" hidden>
+        <button class="primary" id="juizReanalisar" data-testid="plus-juiz-reanalisar">🔁 Reanalisar os marcados na esteira</button>
+        <button id="juizTodos" data-testid="plus-juiz-todos">Marcar todos</button>
+        <button id="juizCopiar" data-testid="plus-juiz-copiar">Copiar números</button>
+      </div>
+    </div>
   </section>
   <section id="analise" hidden data-testid="plus-analise"><iframe id="quadro" title="Mandar processos para análise (Inicie aqui)" style="width:100%;height:calc(100vh - 150px);min-height:620px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)"></iframe></section>
 </div>
