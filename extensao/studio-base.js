@@ -10,6 +10,12 @@
     if (window.top === window) {
       const guardarPerfil = () => { const d = document.documentElement.dataset, p = d.assessorPerfil, f = d.assessorFuncao === "assessor" || d.assessorFuncao === "estagiario" ? d.assessorFuncao : ""; if (p === "magistrado" || p === "assessor" || p === "superadmin") chrome.storage.local.set({ studio_perfil: { perfil: p, funcao: f, ts: Date.now() } }); };
       guardarPerfil();
+      // A janelinha da extensão pergunta, na hora, quem está logado no Studio desta aba: o app publica só o perfil e o NOME (data-assessor-perfil / data-assessor-usuario-nome). Só a página principal responde.
+      chrome.runtime.onMessage.addListener((m, remetente, responder) => {
+        if (!m || m.acao !== "studio-quem-e") return;
+        const d = document.documentElement.dataset, p = d.assessorPerfil, logado = p === "magistrado" || p === "assessor" || p === "superadmin";
+        responder({ ok: true, logado, nome: logado ? String(d.assessorUsuarioNome || "").slice(0, 120) : "", perfil: logado ? p : "", funcao: logado && (d.assessorFuncao === "assessor" || d.assessorFuncao === "estagiario") ? d.assessorFuncao : "" });
+      });
       // Processos do próprio usuário que já têm minuta no Studio e ainda não foram lançados no Projudi (o app publica em data-assessor-a-lancar): a extensão marca esses processos nas listas.
       const guardarALancar = () => { try { const bruto = document.documentElement.dataset.assessorALancar; if (bruto === undefined) return; const n = JSON.parse(bruto); if (Array.isArray(n)) chrome.storage.local.set({ studio_a_lancar: { numeros: n.map(String).slice(0, 3000), ts: Date.now() } }); } catch (e) { /* lista ilegível: mantém a anterior */ } };
       guardarALancar();

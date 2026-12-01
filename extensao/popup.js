@@ -25,6 +25,52 @@ function situacao(estado) {
   const sp = (await chrome.storage.local.get("studio_perfil")).studio_perfil || {}, mag = sp.perfil === "magistrado" || sp.perfil === "superadmin";
   if (mag || sp.funcao === "assessor") { $("lupa").hidden = false; $("lupaNome").textContent = mag ? "Lupa do Magistrado" : "Lupa do Assessor"; $("lupaDesc").textContent = mag ? "Confere a minuta do assessor contra os autos" : "Confira e corrija as minutas dos estagiários"; }
 })();
+// ---------- Studio: quem está logado? (a extensão faz parte do sistema Assessor Judicial) ----------
+const URL_STUDIO = "https://judicial-mysql.assessor.net.br/", URL_CADASTRO = URL_STUDIO + "?cadastro=1";
+const PERFIL = { magistrado: "magistrado", assessor: "assessor", superadmin: "super admin" };
+const padroesStudio = () => { try { const c = chrome.runtime.getManifest().content_scripts.find((x) => (x.js || []).includes("studio-base.js")); return c ? c.matches : [URL_STUDIO + "*"]; } catch (e) { return [URL_STUDIO + "*"]; } };
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/** Procura uma aba do Studio e pergunta a ela quem está logado. Estados: ok (logado), deslogado (Studio aberto sem login), recarregar (aba aberta que não responde), fechado (nenhuma aba). */
+async function quemEstaNoStudio() {
+  let abas = []; try { abas = await chrome.tabs.query({ url: padroesStudio() }); } catch (e) { /* sem acesso às abas */ }
+  abas.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  if (!abas.length) return { estado: "fechado" };
+  let respondeu = false;
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    for (const aba of abas) {
+      try {
+        const r = await Promise.race([chrome.tabs.sendMessage(aba.id, { acao: "studio-quem-e" }), espera(1500).then(() => null)]);
+        if (r && r.ok) { respondeu = true; if (r.logado) return { estado: "ok", nome: r.nome, perfil: r.perfil, funcao: r.funcao, aba }; }
+      } catch (e) { /* a aba ainda não tem o script da extensão (aberta antes da instalação ou da atualização) */ }
+    }
+    if (respondeu && !tentativa) await espera(900);      // o Studio pode estar terminando de entrar: pergunta de novo
+    else if (!respondeu) break;
+  }
+  return respondeu ? { estado: "deslogado", aba: abas[0] } : { estado: "recarregar", aba: abas[0] };
+}
+const novaAba = (url) => { chrome.tabs.create({ url }); window.close(); };
+const irParaAba = (aba) => { try { chrome.tabs.update(aba.id, { active: true }); chrome.windows.update(aba.windowId, { focused: true }); } catch (e) { /* sem acesso */ } window.close(); };
+function pintarStudio(r) {
+  const c = $("studio"); c.replaceChildren(); c.className = "studio";
+  const linha = (txt, forte) => { const d = document.createElement("div"); if (forte) { const b = document.createElement("b"); b.textContent = txt; d.append(b); } else d.textContent = txt; return d; };
+  const botao = (rot, fn, id) => { const b = document.createElement("button"); b.type = "button"; b.textContent = rot; b.id = id; b.onclick = fn; return b; };
+  if (r.estado === "ok") {
+    c.classList.add("ok"); c.append(linha("Studio: " + (r.nome || "usuário logado"), true));
+    const sub = linha((PERFIL[r.perfil] || r.perfil) + (r.funcao ? " · " + r.funcao : "") + " · conectado ao Assessor Judicial"); sub.className = "sub"; c.append(sub); return;
+  }
+  c.classList.add("aviso");
+  if (r.estado === "recarregar") {
+    c.append(linha("O Studio está aberto, mas não consegui ver o seu login.", true));
+    const s = linha("Aperte Ctrl+F5 na aba do Studio e abra esta janelinha de novo."); s.className = "sub"; c.append(s);
+    const a = document.createElement("div"); a.className = "acoes"; a.append(botao("Ir para o Studio", () => irParaAba(r.aba), "studioIr")); c.append(a); return;
+  }
+  c.append(linha("Entre no Studio para usar a extensão", true));
+  const s1 = linha(r.estado === "deslogado" ? "O Studio está aberto, mas sem login." : "Não encontrei o Studio aberto neste navegador."); s1.className = "sub"; c.append(s1);
+  const s2 = linha("Esta extensão faz parte do sistema Assessor Judicial (Studio). Se você já tem acesso, entre no Studio com o seu login. Se ainda não tem, peça o seu cadastro: a tela de entrada tem o “Solicitar cadastro”."); s2.className = "sub"; c.append(s2);
+  const a = document.createElement("div"); a.className = "acoes";
+  a.append(botao("Entrar no Studio", () => (r.aba ? irParaAba(r.aba) : novaAba(URL_STUDIO)), "studioEntrar"), botao("Pedir cadastro", () => novaAba(URL_CADASTRO), "studioCadastro")); c.append(a);
+}
+quemEstaNoStudio().then(pintarStudio, () => pintarStudio({ estado: "fechado" }));
 (async () => {
   situacao((await chrome.storage.local.get("estado")).estado);
   chrome.storage.onChanged.addListener((c, area) => area === "local" && c.estado && situacao(c.estado.newValue));
