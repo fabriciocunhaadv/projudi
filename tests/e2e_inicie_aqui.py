@@ -14,13 +14,17 @@ def proc(n, serv, urg=3): return {"processo": n, "url": "/proc?id=" + n[:7], "se
 def serv(n, procs, perfil="Assessor de Juiz", pre=()): return {"serventia": n, "perfil": perfil, "url": "x", "erro": None, "linhas": [{"tipo": "t", "naoAnalisadas": len(procs), "preAnalisadas": 0}], "processos": {"naoAnalisadas": procs, "preAnalisadas": list(pre)}}
 CIVEL = "Montes Claros de Goiás - Juizado Especial Cível - GO"; VARA = "Montes Claros de Goiás - Vara Qualquer - GO"; FAM = "Montes Claros de Goiás - Vara de Família e Sucessões - GO"; VAZIA = "Montes Claros de Goiás - Vara Vazia - GO"
 est = {"status": "ok", "quando": int(time.time() * 1000) - 40 * 60000, "serventias": [serv(CIVEL, [proc("5000001-11.2026.8.09.0166", CIVEL, 1), proc("5000002-22.2026.8.09.0166", CIVEL)]), serv(VARA, [proc("5000003-33.2026.8.09.0166", VARA)]), serv(FAM, [proc("5000004-44.2026.8.09.0166", FAM)]), serv(VAZIA, [])]}
+# a janelinha só libera as opções com o login do Studio confirmado: estes testes simulam um Studio logado (a verificação real está em e2e_popup_studio_login.py)
+LOGADO = "chrome.tabs.query = async () => [{ id: 1, windowId: 1, lastAccessed: 1 }]; chrome.tabs.sendMessage = async () => ({ ok: true, logado: true, nome: 'Teste', perfil: 'assessor', funcao: '' });"
 SPY = "() => { window.close = () => {}; window.__tabs = []; window.__msgs = []; chrome.tabs.create = (o) => { window.__tabs.push(o.url); return Promise.resolve({ id: 1 }); }; chrome.runtime.sendMessage = (m) => { window.__msgs.push(m); }; }"
 with sync_playwright() as p:
     ctx = p.chromium.launch_persistent_context(str(tmp / "perfil"), executable_path=exe, headless=False, args=["--headless=new", "--no-sandbox", f"--disable-extensions-except={ext}", f"--load-extension={ext}"])
     sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
     base = f"chrome-extension://{sw.url.split('/')[2]}/"
     def abrir(arq, spy=True):
-        pg = ctx.new_page(); pg.set_viewport_size({"width": 1100, "height": 900}); pg.goto(base + arq); pg.wait_for_timeout(500)
+        pg = ctx.new_page(); pg.set_viewport_size({"width": 1100, "height": 900})
+        if arq == "popup.html": pg.add_init_script(LOGADO)
+        pg.goto(base + arq); pg.wait_for_timeout(500)
         if spy: pg.evaluate(SPY)
         return pg
     # ---- janelinha ----

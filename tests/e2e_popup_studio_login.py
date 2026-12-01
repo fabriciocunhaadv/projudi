@@ -43,8 +43,10 @@ def main():
         pop = abrir_popup(); t = pop.inner_text("#studio")
         assert "Entre no Studio para usar a extensão" in t and "Não encontrei o Studio aberto" in t and "faz parte do sistema Assessor Judicial" in t and "Solicitar cadastro" in t, t
         assert pop.locator("#studioEntrar").count() == 1 and pop.locator("#studioCadastro").count() == 1, "dois botões: entrar e pedir cadastro"
-        assert pop.locator("#inicie").is_visible() and pop.locator("#painel").is_visible(), "as opções de sempre continuam na janelinha (o aviso não bloqueia)"
-        print("ok: sem Studio aberto: convite para entrar e pedir cadastro, opções normais")
+        n_menu = pop.locator(".menu button").count(); assert n_menu >= 8 and pop.locator(".menu button:disabled").count() == n_menu, "sem login: TODAS as opções do menu ficam bloqueadas"
+        assert "Opções bloqueadas: entre no Studio" in pop.inner_text("#bloqueio") and pop.locator("#bloqueio").is_visible(), "um aviso no topo explica o bloqueio"
+        assert pop.locator("#studioEntrar").is_enabled() and pop.locator("#studioCadastro").is_enabled(), "os botões de entrar e pedir cadastro continuam livres"
+        print("ok: sem Studio aberto: opções bloqueadas, convite para entrar e pedir cadastro")
         antes = len(ctx.pages)
         with ctx.expect_page() as nv: pop.click("#studioCadastro")
         nv.value.wait_for_url("https://judicial-mysql.assessor.net.br/?cadastro=1*", timeout=8000); print("ok: “Pedir cadastro” abre o Studio já na tela de cadastro:", nv.value.url); nv.value.close()
@@ -57,6 +59,7 @@ def main():
         a = abrir_studio("/logado"); pop = abrir_popup(); t = pop.inner_text("#studio")
         assert "Studio: Fulano de Tal" in t and "magistrado" in t and "Entre no Studio" not in t, t
         assert pop.locator("#studioEntrar").count() == 0, "logado: sem botões de entrar"
+        assert pop.locator(".menu button:disabled").count() == 0 and not pop.locator("#bloqueio").is_visible() and pop.locator("#inicie").is_enabled(), "logado: todas as opções liberadas e sem aviso de bloqueio"
         print("ok: logado: ‘Studio: Fulano de Tal’ + perfil, sem aviso"); pop.close(); a.close()
 
         # 3) o nome é texto, nunca HTML da página
@@ -68,6 +71,7 @@ def main():
         # 4) Studio aberto, mas sem login
         c = abrir_studio("/deslogado"); pop = abrir_popup(); t = pop.inner_text("#studio")
         assert "O Studio está aberto, mas sem login." in t and "Entre no Studio para usar a extensão" in t and "Studio: " not in t, t
+        assert pop.locator(".menu button:disabled").count() == pop.locator(".menu button").count() and "Opções bloqueadas" in pop.inner_text("#bloqueio"), "Studio aberto sem login: opções bloqueadas também"
         n_abas = len(ctx.pages); pop.click("#studioEntrar"); time.sleep(0.8)      # o botão fecha a janelinha, como a de verdade
         assert len([x for x in ctx.pages if not x.is_closed()]) <= n_abas, "‘Entrar no Studio’ leva à aba que já está aberta (não abre outra)"
         ativas = sw.evaluate("async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true })).map((t) => t.url)")

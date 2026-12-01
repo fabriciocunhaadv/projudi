@@ -13,12 +13,14 @@ def espera(pg, sel, valor, seg=10):
         except Exception: pass
         time.sleep(.2)
     raise AssertionError(f"{sel} não chegou a {valor}: {pg.inner_text(sel)}")
+# a janelinha só libera as opções com o login do Studio confirmado: estes testes simulam um Studio logado (a verificação real está em e2e_popup_studio_login.py)
+LOGADO = "chrome.tabs.query = async () => [{ id: 1, windowId: 1, lastAccessed: 1 }]; chrome.tabs.sendMessage = async () => ({ ok: true, logado: true, nome: 'Teste', perfil: 'assessor', funcao: '' });"
 with sync_playwright() as p:
     ctx = p.chromium.launch_persistent_context(str(tmp / "perfil"), executable_path=exe, headless=False, args=["--headless=new", "--no-sandbox", f"--disable-extensions-except={ext}", f"--load-extension={ext}"])
     sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker"); eid = sw.url.split("/")[2]
     erros = []
     # 1) popup: o botão novo abre o painel Plus
-    pop = ctx.new_page(); pop.goto(f"chrome-extension://{eid}/popup.html"); pop.wait_for_selector("[data-testid=btn-plus]")
+    pop = ctx.new_page(); pop.add_init_script(LOGADO); pop.goto(f"chrome-extension://{eid}/popup.html"); pop.wait_for_selector("[data-testid=btn-plus]")
     assert "Painel Plus" in pop.inner_text("[data-testid=btn-plus]")
     with ctx.expect_page() as nova: pop.click("[data-testid=btn-plus]")
     assert nova.value.url.endswith("/plus.html"), nova.value.url

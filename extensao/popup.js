@@ -32,7 +32,7 @@ const padroesStudio = () => { try { const c = chrome.runtime.getManifest().conte
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /** Procura uma aba do Studio e pergunta a ela quem está logado. Estados: ok (logado), deslogado (Studio aberto sem login), recarregar (aba aberta que não responde), fechado (nenhuma aba). */
 async function quemEstaNoStudio() {
-  let abas = []; try { abas = await chrome.tabs.query({ url: padroesStudio() }); } catch (e) { /* sem acesso às abas */ }
+  let abas = []; try { abas = await chrome.tabs.query({ url: padroesStudio() }); } catch (e) { return { estado: "erro" }; }      // sem acesso às abas: não dá para saber; não trava a pessoa por causa disso
   abas.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
   if (!abas.length) return { estado: "fechado" };
   let respondeu = false;
@@ -50,8 +50,15 @@ async function quemEstaNoStudio() {
 }
 const novaAba = (url) => { chrome.tabs.create({ url }); window.close(); };
 const irParaAba = (aba) => { try { chrome.tabs.update(aba.id, { active: true }); chrome.windows.update(aba.windowId, { focused: true }); } catch (e) { /* sem acesso */ } window.close(); };
+/** Sem login confirmado no Studio, as opções do menu ficam bloqueadas (a extensão faz parte do sistema). Falha ao verificar (erro) NÃO bloqueia. */
+function travarMenu(travar, verificando) {
+  document.querySelectorAll(".menu button").forEach((b) => { b.disabled = travar; });
+  const aviso = $("bloqueio"); aviso.hidden = !travar;
+  aviso.textContent = verificando ? "Verificando o seu login no Studio…" : "Opções bloqueadas: entre no Studio para usar a extensão.";
+}
 function pintarStudio(r) {
   const c = $("studio"); c.replaceChildren(); c.className = "studio";
+  if (r.estado === "erro") { c.classList.add("aviso"); const d = document.createElement("div"); d.textContent = "Não consegui verificar o seu login no Studio agora. As opções continuam liberadas."; c.append(d); return; }
   const linha = (txt, forte) => { const d = document.createElement("div"); if (forte) { const b = document.createElement("b"); b.textContent = txt; d.append(b); } else d.textContent = txt; return d; };
   const botao = (rot, fn, id) => { const b = document.createElement("button"); b.type = "button"; b.textContent = rot; b.id = id; b.onclick = fn; return b; };
   if (r.estado === "ok") {
@@ -70,7 +77,9 @@ function pintarStudio(r) {
   const a = document.createElement("div"); a.className = "acoes";
   a.append(botao("Entrar no Studio", () => (r.aba ? irParaAba(r.aba) : novaAba(URL_STUDIO)), "studioEntrar"), botao("Pedir cadastro", () => novaAba(URL_CADASTRO), "studioCadastro")); c.append(a);
 }
-quemEstaNoStudio().then(pintarStudio, () => pintarStudio({ estado: "fechado" }));
+travarMenu(true, true);      // as opções só liberam depois que o Studio confirma o login
+const limiteDaVerificacao = new Promise((ok) => setTimeout(() => ok({ estado: "fechado" }), 9000));
+Promise.race([quemEstaNoStudio(), limiteDaVerificacao]).then((r) => { pintarStudio(r); travarMenu(r.estado !== "ok" && r.estado !== "erro"); }, () => { pintarStudio({ estado: "erro" }); travarMenu(false); });
 (async () => {
   situacao((await chrome.storage.local.get("estado")).estado);
   chrome.storage.onChanged.addListener((c, area) => area === "local" && c.estado && situacao(c.estado.newValue));
