@@ -51,7 +51,7 @@ export function atualizar(id, mudancas) {
   return navigator.locks.request("esteira-item", async () => {
     const it = await ler(id); if (!it) return null;
     const contar = mudancas.estado === "concluido" && it.estado !== "concluido" && !it.usoContado;      // processo concluído na esteira: uma contagem por processo
-    const novo = { ...it, ...mudancas, ...(contar ? { usoContado: true } : {}) }; await chrome.storage.local.set({ [K(id)]: novo });
+    const novo = { ...it, ...mudancas, ...(contar ? { usoContado: true } : {}), ...(mudancas.estado && mudancas.estado !== it.estado ? { estadoEm: Date.now() } : {}) }; await chrome.storage.local.set({ [K(id)]: novo });      // estadoEm = quando mudou de estado (o aviso do celular diz o horário)
     if (contar) void contarUso("esteira_" + (["analise", "turbo", "lupa", "mesa", "ia", "agaia", "video"].includes(it.modo) ? it.modo : "outro"));
     if (mudancas.estado === "erro" && mudancas.erro) void reportarSaude(/^Agaia/i.test(mudancas.erro) ? "agaia" : "esteira", "erro", mudancas.erro, { modo: it.modo });      // painel Saúde do sistema
     return novo;
