@@ -1012,6 +1012,19 @@
     } catch (e) { resp({ tipo: "fim", ok: false, erro: String(e?.message || e) }); }
   });
 
+  // ----- Monitor de conclusos: o app liga/desliga, escolhe serventias e entrega a chave; a extensão (monitor.js) lê o Projudi a cada 10 min e devolve o estado -----
+  addEventListener("message", (ev) => {
+    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "monitor" || typeof d.reqId !== "string") return;
+    const resp = (o) => window.postMessage({ __projudiResp: "monitor", reqId: d.reqId, ...o }, window.location.origin);
+    const acao = { config: "monitor-config", estado: "monitor-estado", agora: "monitor-agora" }[d.fase]; if (!acao) return;
+    try {
+      chrome.runtime.sendMessage({ acao, ligado: d.ligado, modos: d.modos, desligadas: d.desligadas, chave: d.chave, agora: !!d.agora }, (r) => {
+        if (chrome.runtime.lastError) return resp({ ok: false, erro: String(chrome.runtime.lastError.message || "a extensão não respondeu") });
+        resp(r || { ok: false, erro: "a extensão não respondeu" });
+      });
+    } catch (e) { resp({ ok: false, erro: String(e?.message || e) }); }
+  });
+
   // ----- Prompt do Studio → Agaia: o app pede (um prompt por vez); a extensão troca o texto do prompt de mesmo título no Agaia e devolve o resultado -----
   addEventListener("message", (ev) => {
     const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "agaia-prompt" || typeof d.reqId !== "string") return;

@@ -75,7 +75,7 @@ function mesmaServentia(tela, lista) {
 const ocioso = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 async function verificar() {
-  if (rodando) return;
+  if (rodando || monitorRodando) return;      // o monitor de conclusos está lendo a sessão neste instante
   const { lote_sessao_ts: ocupadaPor } = await chrome.storage.local.get("lote_sessao_ts");
   if (ocupadaPor && Date.now() - ocupadaPor < 120000) {      // um lote de PDFs está trocando de serventia na mesma sessão: os números sairiam misturados
     await chrome.storage.local.set({ estado: { status: "erro", mensagem: "Há um download de PDFs (lote) em andamento: ele troca de serventia na sessão do Projudi. Aguarde terminar e clique em Verificar agora." } });
@@ -223,7 +223,7 @@ async function capturarEAbrir(tabId) {
 chrome.commands.onCommand.addListener((c) => c === "capturar-tela" && capturarEAbrir().catch(console.error));
 
 // Pede ao Projudi (aba "Navegação de Arquivos") para abrir a janela "Gerar PDF"; lá o gerarpdf.js marca os arquivos e gera.
-importScripts("tabs-retry.js", "gerar-util.js", "projudi-quadro.js", "lancar-projudi.js", "agaia-prompts-bg.js");
+importScripts("tabs-retry.js", "gerar-util.js", "projudi-quadro.js", "lancar-projudi.js", "agaia-prompts-bg.js", "monitor-regras.js", "monitor.js");
 async function abrirGerarPdf(tabId) {
   if (!tabId) return false;
   const r = await GerarUtil.capturarGerar(tabId);
