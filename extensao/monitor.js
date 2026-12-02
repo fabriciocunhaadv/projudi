@@ -72,7 +72,7 @@ async function monCiclo(origem = "alarme") {
     await monFlush();
     const html = await baixar(INICIO), r = await ler("conclusoes", html);
     if (!r.linhas) { res.estado = r.logado ? "sem-tabela" : "deslogado"; if (r.logado) await guardarDebug("monitor :: tela inicial sem tabela", INICIO, html); }
-    else if (!r.serventiaTela) res.estado = "sem-serventia";
+    else if (!r.serventiaTela) { res.estado = "sem-serventia"; await guardarDebug("monitor :: tela inicial sem nome da serventia", INICIO, html); }
     else {
       const nome = r.serventiaTela, key = MonitorRegras.chaveServ(nome); res.serventia = nome;
       const { mon_serv: conhecidas = {} } = await chrome.storage.local.get("mon_serv"); conhecidas[key] = { nome, visto: Date.now() }; await chrome.storage.local.set({ mon_serv: conhecidas });
