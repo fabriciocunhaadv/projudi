@@ -77,7 +77,7 @@ def main():
 
         # 1) desligado por padrão: não lê nada do Projudi
         time.sleep(1.5); v(not any("PaginaAtual" in c for c in chamadas) and not envios, "desligado por padrão: nenhuma leitura, nenhum envio")
-        e = msg({"acao": "monitor-estado"}); v(e["ok"] and e["ligado"] is False and e["versao"] == "5.7.0" and e["temChave"] is False and e["proximo"] == 0, "estado inicial: desligado, sem chave, sem alarme")
+        e = msg({"acao": "monitor-estado"}); v(e["ok"] and e["ligado"] is False and e["versao"] == json.load(open(RAIZ / "manifest.json"))["version"] and e["temChave"] is False and e["proximo"] == 0, "estado inicial: desligado, sem chave, sem alarme")
         v(ciclo()["estado"] == "desligado" and not chamadas, "ciclo com o monitor desligado não faz nada")
 
         # 2) ligar pelo Studio (mensagem monitor-config): cria o alarme de 10 min

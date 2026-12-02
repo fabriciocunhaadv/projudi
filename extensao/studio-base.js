@@ -276,8 +276,20 @@
   }
   // Texto da minuta gerada, lido direto do painel de resultado (só o texto do ato: sem caixas de auditoria/teses).
   // Se a estrutura da tela mudar, usa o botão "Copiar" do app.
+  // Minuta de TERCEIROS (Agaia, ChatGPT…): o texto vem do bloco da minuta (".minuta-terceiro"), sem o aviso "Formatação original de … preservada", sem os botões e sem os enfeites
+  // da tela (ícones de artigo "§" e o texto "correto" ao lado dos riscados da linguagem). Pode estar parado ou aberto para edição.
+  function terceiroLimpo(el) {
+    const c = el.cloneNode(true);
+    c.querySelectorAll("[data-testid=ling-correto], .art-ico, [role=tooltip], button, script, style").forEach((x) => x.remove());
+    return c;
+  }
+  function textoDoTerceiro(el) {
+    const c = terceiroLimpo(el); c.style.cssText = "position:fixed;left:-99999px;top:0;width:800px;white-space:normal"; document.body.appendChild(c);
+    const linhas = (c.innerText || "").split(/\n+/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean); c.remove(); return linhas.join("\n");
+  }
   function minutaDoPainel() {
     const raiz = document.querySelector("div.font-serif"); if (!raiz) return "";
+    const tp = raiz.querySelector(".minuta-terceiro, [data-testid='minuta-terceiro-campo']"); if (tp) { const t = textoDoTerceiro(tp); if (t.length > 20) return t; }
     const linhas = [];
     const blocos = [...raiz.children];
     blocos.forEach((bl, i) => {
@@ -306,11 +318,14 @@
       const t = no.tagName.toLowerCase(); let h = [...no.childNodes].map(limpo).join("");
       if (t === "br") return "<br>";
       if (/^(p|blockquote|h[1-6]|li|ul|ol)$/.test(t)) return `<${t}>${h}</${t}>`;
+      if (t === "div" && !no.querySelector("p,div,blockquote,ul,ol,h1,h2,h3,h4,h5,h6") && h.replace(/<br>/g, "").trim()) return `<p>${h}</p>`;      // texto em <div> (editores de terceiros): um parágrafo
       const c = no.classList;
       if (/^(b|strong)$/.test(t) || c.contains("font-bold") || c.contains("font-semibold")) h = `<b>${h}</b>`;
       if (/^(i|em)$/.test(t) || c.contains("italic")) h = `<i>${h}</i>`;
       return h;
     };
+    const tp = raiz.querySelector(".minuta-terceiro, [data-testid='minuta-terceiro-campo']");
+    if (tp) { const h = [...terceiroLimpo(tp).childNodes].map(limpo).join(""); if (h.replace(/<[^>]+>/g, "").trim().length > 20) return h; }      // minuta de terceiros: parágrafos, negrito, itálico, citações e listas como na tela
     const saida = [];
     [...raiz.children].forEach((bl, i) => {
       if (bl.id === "tour-meta-parties-box") return;
@@ -1361,6 +1376,7 @@
       // se o usuário ainda está digitando direto na minuta, fecha o campo (que salva sozinho) e espera a visão formatada voltar antes de ler
       const ativo = document.activeElement;
       if (ativo && ativo.tagName === "TEXTAREA" && ativo.closest("div.font-serif")) { ativo.blur(); await esperar(() => !document.querySelector("div.font-serif textarea"), 4000); await esperar(() => false, 300); }
+      if (ativo && ativo.isContentEditable && ativo.closest("div.font-serif")) { ativo.blur(); await esperar(() => !document.querySelector("div.font-serif [contenteditable=true]"), 4000); await esperar(() => false, 500); }      // editor com a formatação à vista: sair do campo salva e a visão formatada volta
       const turbo = resultadoTurbo() ? lerResultadoTurbo() : null;
       const texto2 = turbo ? turbo.texto : await lerMinuta(), html = turbo ? turbo.html : minutaHtmlDoPainel();
       if (!texto2) { dizLP("Não achei a minuta nesta tela.", true); return; }
