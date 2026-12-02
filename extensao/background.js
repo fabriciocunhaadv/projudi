@@ -329,7 +329,15 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       .then((aba) => { chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {}); responder({ ok: true }); }, (e) => responder({ ok: false, erro: String(e?.message || e) }));
     return true;
   }
-  if (m?.acao === "fechar-minha-aba") { if (s.tab?.id != null && /\/(pauta-ler|agaia-esteira-add)\.html/.test(s.tab.url || "")) chrome.tabs.remove(s.tab.id).catch(() => {}); responder({ ok: true }); return false; }
+  if (m?.acao === "ia-externa-enviar") {       // Studio → extensão: “Analisar com outra IA”: um processo, uma IA de site e um prompt do Studio (aba ia-externa-add.html; resultado em "iaext_res_<id>")
+    const id = String(m.reqId || "").replace(/[^\w-]/g, "").slice(0, 60);
+    if (!id) { responder({ ok: false, erro: "pedido sem identificação" }); return false; }
+    chrome.storage.local.set({ ["iaext_req_" + id]: { processo: String(m.processo || "").slice(0, 40), iaId: String(m.iaId || "").slice(0, 20), prompt: String(m.prompt || "").slice(0, 300), serventia: String(m.serventia || "").slice(0, 200), serventiaUrl: /^https:\/\/projudi\.tjgo\.jus\.br\//.test(String(m.serventiaUrl || "")) || /^\/[\w?=&%.\-/]*$/.test(String(m.serventiaUrl || "")) ? String(m.serventiaUrl).slice(0, 500) : "" } })
+      .then(() => chrome.tabs.create({ url: chrome.runtime.getURL("ia-externa-add.html?id=" + id), active: false }))
+      .then((aba) => { chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {}); responder({ ok: true }); }, (e) => responder({ ok: false, erro: String(e?.message || e) }));
+    return true;
+  }
+  if (m?.acao === "fechar-minha-aba") { if (s.tab?.id != null && /\/(pauta-ler|agaia-esteira-add|ia-externa-add)\.html/.test(s.tab.url || "")) chrome.tabs.remove(s.tab.id).catch(() => {}); responder({ ok: true }); return false; }
   if (m?.acao === "minha-aba") { responder({ tabId: s.tab ? s.tab.id : null }); return false; }
   if (m?.acao === "esteira-abrir") {       // garante a aba que roda a fila de minutas
     const url = chrome.runtime.getURL("esteira.html");
