@@ -422,8 +422,15 @@
     // Autos muito longos: mantém início e fim (o servidor do Studio já resume autos acima de ~90 mil caracteres).
     if (textoAutos && textoAutos.length > 300000) textoAutos = textoAutos.slice(0, 150000) + "\n\n[... trecho intermediário omitido por tamanho ...]\n\n" + textoAutos.slice(-150000);
     restaurarAuditorias();      // devolve ao navegador o que o app tenha perdido de auditorias anteriores
-    fecharJanelas();
-    (document.getElementById("btn-sidebar-minute-auditor") || botao(/Auditoria Ouro|Lupa do Assessor/i))?.click();
+    // SEGUNDO PLANO: se o Studio sabe rodar a Lupa escondida (ele avisa com data-assessor-lupa-segundo-plano), a janela NÃO abre na frente de quem está trabalhando
+    // e as outras janelas da pessoa NÃO são fechadas. Com Studio antigo, o comportamento é o de sempre.
+    const segundoPlano = document.documentElement.dataset.assessorLupaSegundoPlano === "1";
+    const abrirLupa = () => {
+      if (segundoPlano) document.documentElement.dataset.projudiSegundoPlano = "1";
+      try { (document.getElementById("btn-sidebar-minute-auditor") || botao(/Auditoria Ouro|Lupa do Assessor/i))?.click(); } finally { delete document.documentElement.dataset.projudiSegundoPlano; }
+    };
+    if (!segundoPlano) fecharJanelas();
+    abrirLupa();
     const achaModal = () => [...document.querySelectorAll("h2")].find((h) => /Lupa do (Magistrado|Assessor)/i.test(texto(h)))?.closest("div.fixed");
     let modal = await esperar(achaModal, 20000);
     if (!modal) throw new Error("a janela da Lupa não abriu");
@@ -542,9 +549,9 @@
     };
     const reabrir = async () => {      // fecha e reabre o módulo
       (botao(/^\s*Fechar\s*$/i, modal) || modal.querySelector("button[aria-label*=echar]"))?.click();
-      await dorme(1200); if (achaModal()) fecharJanelas();
+      await dorme(1200); if (achaModal() && !segundoPlano) fecharJanelas();
       await dorme(800);
-      (document.getElementById("btn-sidebar-minute-auditor") || botao(/Auditoria Ouro|Lupa do Assessor/i))?.click();
+      abrirLupa();
       modal = await esperar(achaModal, 20000);
       if (!modal) throw new Error("a Lupa não reabriu para conferir Processos Auditados");
       await dorme(1500);
