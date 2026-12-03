@@ -22,12 +22,12 @@ with sync_playwright() as p:
     t = pg.evaluate("window.__projudiMinutaDoPainel()"); h = pg.evaluate("window.__projudiMinutaHtml()"); b.close()
 print(t)
 linhas = t.split("\n")
-assert linhas[0] == "PODER JUDICIÁRIO DO ESTADO DE GOIÁS" and linhas.count("PODER JUDICIÁRIO DO ESTADO DE GOIÁS") == 1 and linhas[1] == "SENTENÇA", linhas
-assert "I - RELATÓRIO" in linhas and "1. DA ADMISSIBILIDADE" in linhas and linhas[-1] == "Gabinete Judicial."
+assert linhas[0] == "I - RELATÓRIO" and "PODER JUDICIÁRIO DO ESTADO DE GOIÁS" not in linhas and "SENTENÇA" not in linhas, linhas      # 5.8.2: só o corpo (sem cabeçalho nem título do ato)
+assert "I - RELATÓRIO" in linhas and "1. DA ADMISSIBILIDADE" in linhas and linhas[-1] == "Diante do exposto, REJEITO os embargos. Cumpra-se." and "Gabinete Judicial." not in linhas      # sem o fecho/assinatura
 assert "CADERNO DE TESES" not in t and "Identificação" not in t
 from importlib import import_module
 import subprocess, json
 print(h)
-assert "<b>embargos</b>" in h and "<i>declaração</i>" in h and "<blockquote><p>\"Art. 1.022.\"</p></blockquote>" in h and "<h3>SENTENÇA</h3>" in h and "CADERNO" not in h
+assert "<b>embargos</b>" in h and "<i>declaração</i>" in h and "<blockquote><p>\"Art. 1.022.\"</p></blockquote>" in h and "<h3>SENTENÇA</h3>" not in h and "<h3>III - DISPOSITIVO</h3>" in h and "CADERNO" not in h
 assert "Linha um.<br><br>Linha dois." in h, h
 print("OK")
