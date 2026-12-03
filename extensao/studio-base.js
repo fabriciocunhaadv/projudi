@@ -294,10 +294,31 @@
     const f = [...raiz.children], corpo = f.slice(3).flatMap((e) => (e.matches("div.space-y-4") && e.firstElementChild ? [...e.firstElementChild.children] : [e]));
     return [f[1], ...corpo].filter(Boolean);      // título + seções (o cabeçalho e os dados das partes ficam de fora, como na visão normal)
   }
+  // Só o CORPO da minuta (Relatório, Fundamentação e Dispositivo, com os títulos das seções): sem cabeçalho, título do ato, dados das partes nem fecho/assinatura.
+  // Não depende de como o Studio agrupa as seções (cada uma num bloco ou todas dentro de um só): acha cada texto da minuta (.markdown-body) e o título (h3) da sua seção.
+  function secoesDoCorpo(raiz) {
+    const mds = [...raiz.querySelectorAll(".markdown-body")].filter((m) => !m.closest("#tour-meta-parties-box, [data-testid=identificacao-processo]") && !m.parentElement?.closest(".markdown-body"));
+    const vistos = new Set(), r = [];
+    for (const md of mds) {
+      let h = null;
+      for (let el = md.parentElement; el && el !== raiz && !h; el = el.parentElement) h = el.querySelector(":scope > h3");
+      if (h && vistos.has(h)) h = null; if (h) vistos.add(h);
+      r.push({ h, md });
+    }
+    return r;
+  }
   function minutaDoPainel() {
     const raiz = raizMinuta(); if (!raiz) return "";
     const tp = raiz.querySelector(".minuta-terceiro, [data-testid='minuta-terceiro-campo']"); if (tp) { const t = textoDoTerceiro(tp); if (t.length > 20) return t; }
     const linhas = [];
+    const secoes = secoesDoCorpo(raiz);
+    if (secoes.length) {
+      for (const { h, md } of secoes) {
+        if (h) linhas.push(texto(h));
+        [...md.children].forEach((c) => { for (const l of (c.innerText || c.textContent || "").split(/\n+/)) { const t = l.replace(/\s+/g, " ").trim(); if (t) linhas.push(t); } });
+      }
+      return linhas.join("\n");
+    }
     const blocos = blocosMinuta(raiz);
     blocos.forEach((bl, i) => {
       if (bl.id === "tour-meta-parties-box") return;
@@ -334,6 +355,11 @@
     const tp = raiz.querySelector(".minuta-terceiro, [data-testid='minuta-terceiro-campo']");
     if (tp) { const h = [...terceiroLimpo(tp).childNodes].map(limpo).join(""); if (h.replace(/<[^>]+>/g, "").trim().length > 20) return h; }      // minuta de terceiros: parágrafos, negrito, itálico, citações e listas como na tela
     const saida = [];
+    const secoes = secoesDoCorpo(raiz);
+    if (secoes.length) {
+      for (const { h, md } of secoes) { if (h) saida.push(`<h3>${esc(texto(h))}</h3>`); saida.push([...md.childNodes].map(limpo).join("")); }
+      return saida.join("");
+    }
     blocosMinuta(raiz).forEach((bl, i) => {
       if (bl.id === "tour-meta-parties-box") return;
       const md = bl.querySelector(".markdown-body"), h = bl.querySelector(":scope > h3");
