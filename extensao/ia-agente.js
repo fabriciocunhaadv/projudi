@@ -289,6 +289,15 @@
 
   window.__projudiIA = { diagnosticar, escrever, anexar, enviar, esperarResposta, perfil, PERFIS };
 
+  /** A conversa aberta (título da aba ou texto da tela) fala deste processo? E, se não, há na lista lateral/histórico um link de conversa com o número no texto? `regex` = texto da expressão (número com ou sem pontuação). */
+  function temNumero(regexTxt) {
+    let rx; try { rx = new RegExp(String(regexTxt || ""), "i"); } catch (e) { return { tem: false, titulo: document.title || "" }; }
+    const titulo = document.title || "", corpo = (document.body?.innerText || "").slice(0, 400000);
+    const tem = rx.test(titulo) || rx.test(corpo);
+    let link = "";
+    if (!tem) { const a = [...document.querySelectorAll("a[href]")].find((x) => rx.test(x.textContent || "") && /\/(chat|c|app|conversa|conversation)s?\//i.test(x.getAttribute("href") || "")); if (a) link = new URL(a.getAttribute("href"), location.href).href; }
+    return { tem, titulo, link };
+  }
   if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((m, _s, responder) => {
       if (!m || !String(m.acao || "").startsWith("ia-")) return false;
@@ -299,6 +308,7 @@
       if (m.acao === "ia-parte") { const a = partes.get(m.id) || []; a[m.n] = m.dados; partes.set(m.id, a); responder({ ok: true }); return false; }
       if (m.acao === "ia-anexar") { const a = partes.get(m.id); partes.delete(m.id); ok(anexar(m.nome, (a || []).join(""))); return true; }
       if (m.acao === "ia-enviar") { ok(enviar()); return true; }
+      if (m.acao === "ia-tem-numero") { responder({ ok: true, ...temNumero(m.regex) }); return false; }      // esta conversa (título ou texto da tela) é do processo? / link da conversa na lista lateral
       if (m.acao === "ia-esperar") { ok(esperarResposta(m.ms, m.estavelMs)); return true; }
       return false;
     });

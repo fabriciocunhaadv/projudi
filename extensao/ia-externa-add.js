@@ -108,7 +108,7 @@ async function escolherServentia(processo) {
     const hoje = new Date().toISOString().slice(0, 10), lote = String(Date.now());
     const limpa = (x, d) => String(x || d).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 60);
     const pasta = `Projudi/${hoje}/${limpa(serventia, "Processo")}/Studio`;
-    await chrome.storage.local.set({ ["lote_" + lote]: { itens: [{ processo, url, classificador: "Studio", serventia, situacao: item?.tipo || "", urlPre: item?.urlPre || "", serventiaUrl, arquivoModelos: automacao[chaveServ]?.arquivoModelos || "", prompt, pasta }], pasta: "Projudi/" + hoje, opcoes: { atualizarBase: false, studio: { ativo: true, modo: "ia", docs: false, iaId } } } });
+    await chrome.storage.local.set({ ["lote_" + lote]: { itens: [{ processo, partes: String(req?.partes || "").slice(0, 140), url, classificador: "Studio", serventia, situacao: item?.tipo || "", urlPre: item?.urlPre || "", serventiaUrl, arquivoModelos: automacao[chaveServ]?.arquivoModelos || "", prompt, pasta }], pasta: "Projudi/" + hoje, opcoes: { atualizarBase: false, studio: { ativo: true, modo: "ia", docs: false, iaId } } } });
     await chrome.tabs.create({ url: chrome.runtime.getURL("lote.html?lote=" + lote) });
     await terminar({ ok: true, texto: `Processo ${processo} enviado: a extensão baixa o PDF, faz o OCR e roda no ${nome} com o prompt “${prompt}”. A minuta entra no Histórico com o selo do ${nome}.` });
   } catch (e) { await terminar({ ok: false, erro: String(e?.message || e) }); }

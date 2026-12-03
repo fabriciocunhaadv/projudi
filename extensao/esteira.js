@@ -130,7 +130,7 @@ async function analisarNaIaExterna(it, valida) {
   let promptTexto = "";
   try { promptTexto = (await lerPromptDoStudio(it.prompt)).texto; } catch (e) { await atualizar(it.id, { estado: "erro", erro: "Prompt: " + e.message, promptOpcoes: e.opcoes?.length ? e.opcoes : undefined }); return; }
   const t0 = Date.now();
-  const r = await executarNaIa(it, { id: it.iaId, bytes, promptTexto, aoAndamento: andamento, aindaValido: valida });
+  const r = await executarNaIa(it, { id: it.iaId, bytes, promptTexto, aoAndamento: andamento, aindaValido: valida, aoConversa: (u) => atualizar(it.id, { conversaUrl: u }) });
   if (!(await valida()) || r.cancelado) return;
   // painel Calibragem → Extensão: sucesso e falha de cada IA externa (sem texto de processo; o servidor ainda mascara números)
   reportarSaude("ia-externa", r.ok ? "info" : r.sessao ? "aviso" : "erro", r.ok ? `${nomeIa}: minuta recebida` : `${nomeIa}: ${r.erro}`, { ia: it.iaId, ok: !!r.ok, ms: Date.now() - t0 }, true);
@@ -405,7 +405,7 @@ $("linhas").addEventListener("click", async (ev) => {
     const it = (await todos()).find((x) => x.id === id); if (!it || it.modo !== "ia" || !SITES_IA[it.iaId] || it.capturando) return;
     const nomeIa = SITES_IA[it.iaId].nome;
     await atualizar(id, { capturando: true, aviso: `${nomeIa}: olhando a conversa aberta…` });
-    const r = await capturarDaAba(it.iaId, { aoAndamento: (t) => atualizar(id, { aviso: `${nomeIa}: ` + t }) });
+    const r = await capturarDaAba(it.iaId, { processo: it.processo, conversaUrl: it.conversaUrl || "", aoAndamento: (t) => atualizar(id, { aviso: `${nomeIa}: ` + t }) });
     if (!r.ok) { await atualizar(id, { capturando: false, erro: `${nomeIa}: ` + r.erro, aviso: "Nada foi enviado de novo. Quando a minuta estiver pronta na aba do " + nomeIa + ", clique outra vez em “Buscar a minuta”." }); return; }
     await concluirMinutaDaIa(it, nomeIa, r); return;
   }
