@@ -350,6 +350,71 @@ async function lpPaginaDeBusca(tab, valor, chave, tipoNome) {
   return { ok: false, motivo: `a busca não trouxe nenhum modelo chamado “${valor}”${ultimo && ultimo.linhas != null ? ` (a lista tinha ${ultimo.linhas} linha(s))` : ""}` };
 }
 
+// ---------- modo GUIADO: a extensão leva até a tela da pré-análise e PEDE para a pessoa escolher o Tipo de Arquivo e o Modelo (ela mesma escolhe no Projudi); depois pergunta “posso lançar?” ----------
+/** Desenha (ou mantém) o painel de orientação no quadro de cima da aba do Projudi. A resposta dos botões fica em document.documentElement.dataset.lpGuia. */
+function lpPainelGuia(passo, texto, botoes) {
+  let p = document.getElementById("lp-guia");
+  if (!p) {
+    p = document.createElement("div"); p.id = "lp-guia";
+    p.style.cssText = "position:fixed;right:18px;bottom:18px;width:360px;z-index:2147483647;background:#0b1626;color:#fff;border:2px solid #4fb0ff;border-radius:14px;box-shadow:0 8px 40px #000a,0 0 24px #2b8cff66;font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;padding:14px 16px";
+    document.documentElement.appendChild(p);
+  }
+  p.textContent = "";
+  const t = document.createElement("div"); t.style.cssText = "font-weight:800;color:#8fd0ff;margin-bottom:6px;font-size:13px;letter-spacing:.04em"; t.textContent = passo; p.appendChild(t);
+  const x = document.createElement("div"); x.textContent = texto; x.style.cssText = "margin-bottom:10px"; p.appendChild(x);
+  const linha = document.createElement("div"); linha.style.cssText = "display:flex;gap:8px;flex-wrap:wrap"; p.appendChild(linha);
+  for (const b of botoes || []) {
+    const e = document.createElement("button"); e.type = "button"; e.textContent = b.rotulo;
+    e.style.cssText = "cursor:pointer;border-radius:9px;padding:8px 14px;font-weight:700;border:1px solid " + (b.id === "cancelar" ? "#ffffff55;background:#ffffff14;color:#fff" : "#4fb0ff;background:#1a6fd0;color:#fff");
+    e.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); document.documentElement.dataset.lpGuia = b.id; };
+    linha.appendChild(e);
+  }
+  return true;
+}
+const lpGuiaMostrar = (tab, passo, texto, botoes) => chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: lpPainelGuia, args: [passo, texto, botoes] }).catch(() => {});
+const lpGuiaResposta = async (tab) => ((await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => document.documentElement.dataset.lpGuia || "" }).catch(() => [])).map((x) => x.result).find(Boolean)) || "";
+const lpGuiaLimpar = (tab) => chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => { document.getElementById("lp-guia")?.remove(); delete document.documentElement.dataset.lpGuia; } }).catch(() => {});
+/** Mostra o pedido e espera: a pessoa fazer a escolha (`detectar` devolve true), apertar o botão, cancelar ou o tempo acabar. O painel é redesenhado se a tela navegar. */
+async function lpPedir(tab, passo, texto, botoes, detectar, ms = 15 * 60000) {
+  await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => { delete document.documentElement.dataset.lpGuia; } }).catch(() => {});
+  await lpGuiaMostrar(tab, passo, texto, botoes);
+  const fim = Date.now() + ms; let n = 0;
+  while (Date.now() < fim) {
+    const r = await lpGuiaResposta(tab);
+    if (r === "cancelar") return { ok: false, cancelado: true };
+    if (r) return { ok: true, botao: r };
+    if (detectar && (await detectar().catch(() => false))) return { ok: true };
+    if (++n % 3 === 0) await lpGuiaMostrar(tab, passo, texto, botoes);      // a tela pode ter navegado e levado o painel junto
+    await lpDorme(800);
+  }
+  return { ok: false, motivo: "passaram 15 minutos sem a escolha" };
+}
+/** Conduz a pessoa pelos passos que faltam: abrir a pré-análise → Tipo de Arquivo → Modelo → “posso lançar?”. `desde` = "abrir" | "tipo" | "modelo". */
+async function lpGuiado(tab, chave, tipoNome, modelo, desde, progresso) {
+  const valorDe = async (rot) => { const e = await lpPrincipal(tab, lpCampoAcao, [rot, "", "estado"]); return e && e.achou ? String(e.valor || "").trim() : ""; };
+  const editorPronto = async () => (await lpScript(tab.id, lpLerEditor)).some((h) => h && h.replace(/<[^>]+>/g, "").trim().length > 40);
+  const cancel = (r) => ({ ok: false, cancelado: true, erro: r.cancelado ? "você cancelou: nada foi lançado" : (r.motivo || "sem resposta") });
+  try {
+    if (desde === "abrir") {
+      progresso("aguardando você abrir a pré-análise do processo…");
+      const r = await lpPedir(tab, "PASSO 1 · ABRIR A PRÉ-ANALISAR", `Não consegui abrir a pré-análise sozinha. Na lista de conclusos, clique em “Pré-Analisar” na linha deste processo. Eu continuo quando a tela abrir.`, [{ id: "cancelar", rotulo: "Cancelar" }], async () => (await lpScript(tab.id, lpNaPaginaPreAnalise, [chave])).some(Boolean));
+      if (!r.ok) return cancel(r);
+    }
+    if (desde === "abrir" || desde === "tipo") {
+      progresso("aguardando você escolher o Tipo de Arquivo…");
+      const r = await lpPedir(tab, "PASSO 2 · TIPO DE ARQUIVO", `Escolha o TIPO DE ARQUIVO no campo “Tipo de Arquivo” (sugestão: ${tipoNome}). Eu continuo sozinha assim que você escolher.`, [{ id: "cancelar", rotulo: "Cancelar" }], async () => !!(await valorDe("Tipo de Arquivo")));
+      if (!r.ok) return cancel(r);
+    }
+    progresso("aguardando você escolher o Modelo…");
+    const r2 = await lpPedir(tab, "PASSO 3 · MODELO", `Agora escolha o MODELO no campo “Modelo” (sugestão: ${modelo}). Eu continuo quando o texto do modelo aparecer no editor.`, [{ id: "cancelar", rotulo: "Cancelar" }], async () => !!(await valorDe("Modelo")) && (await editorPronto()));
+    if (!r2.ok) return cancel(r2);
+    const tipoFeito = await valorDe("Tipo de Arquivo"), modeloFeito = await valorDe("Modelo");
+    const r3 = await lpPedir(tab, "PASSO 4 · POSSO LANÇAR?", `Tipo: ${tipoFeito || tipoNome} · Modelo: ${modeloFeito || modelo}. Posso colocar a minuta no corpo do modelo, abaixo do título do ato? O resto do modelo (cabeçalho e assinatura) fica como está.`, [{ id: "lancar", rotulo: "Sim, lançar" }, { id: "cancelar", rotulo: "Cancelar" }], null);
+    if (!r3.ok) return cancel(r3);
+    return { ok: true, tipo: tipoFeito, modelo: modeloFeito };
+  } finally { await lpGuiaLimpar(tab); }
+}
+
 async function lancarNoProjudi(m, abaStudio) {
   const progresso = (texto) => { if (abaStudio?.id != null) chrome.tabs.sendMessage(abaStudio.id, { acao: "lancar-progresso", texto }).catch(() => {}); };
   const processo = String(m.processo || ""), chave = lpChave(processo);
@@ -358,6 +423,8 @@ async function lancarNoProjudi(m, abaStudio) {
   if (!ler && (!m.texto || m.texto.length < 50)) return { ok: false, erro: "a minuta está vazia" };
   const tipoNome = ler ? "" : (lpTipoDoAto(m.texto, m.tituloAto) || lpTipoCanon(m.tipoEscolhido));      // o título da minuta manda; sem ele, o tipo que o usuário escolheu na janelinha (nunca adivinha)
   if (!ler && !tipoNome) return { ok: false, erro: "não consegui identificar se a minuta é despacho, decisão ou sentença (não achei o título do ato); clique em Lançar no Projudi de novo e escolha o tipo do ato", passo: "tipo" };
+  let sempreGuiado = false; try { sempreGuiado = !!(await chrome.storage.sync.get({ lancar_guiado: false })).lancar_guiado; } catch (e) { /* sem sync */ }
+  const guiadoSempre = !ler && (m.guiado === true || (m.guiado !== false && sempreGuiado)), guiadoNaFalha = !ler && m.guiadoNaFalha !== false;      // guiado = a pessoa escolhe Tipo e Modelo; “na falha” = a extensão tenta sozinha e, se não der, passa a vez
   const escolhido = String(m.modeloNome || "").replace(/\s+/g, " ").trim().slice(0, 200);      // o usuário (ou a escolha lembrada) indicou o modelo; senão, “<Tipo> Padrão”
   const modelo = tipoNome ? (escolhido || tipoNome + " Padrão") : "";
   // "Lançar no Projudi" tem prioridade sobre o que a extensão estiver fazendo na aba (lote, pré-análise, esteira): toma a vez dessas tarefas em vez de esperar por elas.
@@ -370,6 +437,7 @@ async function lancarNoProjudi(m, abaStudio) {
   });
   try {
     progresso("procurando a aba principal do Projudi…");
+    let desdeGuia = "";
     const { tab, jaNaTela } = await lpAcharAba(chave);
     if (!tab) return { ok: false, erro: "não há aba do Projudi aberta: abra e entre no Projudi (a extensão não abre aba nova para não derrubar a sessão)" };
     if (!jaNaTela) {
@@ -407,7 +475,10 @@ async function lancarNoProjudi(m, abaStudio) {
       }
       if (r !== "clicou") return { ok: false, erro: r === "sem-botao" ? "não achei o botão Pré-Analisar/Visualizar na linha do processo" : `o processo não apareceu na lista de conclusos desta serventia (última lista lida: ${ondeFalhou}, ${visto} linha(s)); confira se a serventia ativa no Projudi é a do processo e se ele ainda está nos conclusos` };
       let nela = ler; for (let k = 0; k < 40 && !nela; k++) { await lpDorme(1000); nela = (await lpScript(tab.id, lpNaPaginaPreAnalise, [chave])).some(Boolean); }
-      if (!nela) return { ok: false, erro: "cliquei em Pré-Analisar, mas a tela de pré-análise não abriu" };
+      if (!nela) {
+        if (!guiadoNaFalha) return { ok: false, erro: "cliquei em Pré-Analisar, mas a tela de pré-análise não abriu" };
+        desdeGuia = "abrir";      // não deu: pede para a pessoa abrir a pré-análise (e segue com ela daí)
+      }
     }
     await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
     if (ler) {
@@ -425,13 +496,24 @@ async function lancarNoProjudi(m, abaStudio) {
       if (!melhor) return { ok: false, erro: "a tela da pré-análise abriu, mas não achei o editor de texto", tela };
       return { ok: true, html: melhor, tela };
     }
-    progresso(`escolhendo o Tipo de Arquivo “${tipoNome}”…`);
-    const tipo = await lpEscolher(tab, "Tipo de Arquivo", tipoNome, chave, tipoNome);
-    if (!tipo.ok) return { ok: false, erro: tipo.motivo || "não consegui escolher o Tipo de Arquivo", passo: "tipo" };
-    await lpDorme(800);
-    progresso(`escolhendo o modelo “${modelo}”…`);
-    const mod = await lpEscolher(tab, "Modelo", modelo, chave, tipoNome);
-    if (!mod.ok) return { ok: false, erro: (mod.motivo || "não consegui escolher o Modelo") + ` (o tipo “${tipoNome}” já foi escolhido)`, passo: "modelo" };
+    let guiar = guiadoSempre ? "abrir" : desdeGuia;      // por onde o modo guiado começa ("" = automático)
+    if (!guiar) {
+      progresso(`escolhendo o Tipo de Arquivo “${tipoNome}”…`);
+      const tipo = await lpEscolher(tab, "Tipo de Arquivo", tipoNome, chave, tipoNome);
+      if (!tipo.ok) { if (!guiadoNaFalha) return { ok: false, erro: tipo.motivo || "não consegui escolher o Tipo de Arquivo", passo: "tipo" }; guiar = "tipo"; }
+    }
+    if (!guiar) {
+      await lpDorme(800);
+      progresso(`escolhendo o modelo “${modelo}”…`);
+      const mod = await lpEscolher(tab, "Modelo", modelo, chave, tipoNome);
+      if (!mod.ok) { if (!guiadoNaFalha) return { ok: false, erro: (mod.motivo || "não consegui escolher o Modelo") + ` (o tipo “${tipoNome}” já foi escolhido)`, passo: "modelo" }; guiar = "modelo"; }
+    }
+    let guiouEscolha = false;
+    if (guiar) {
+      const g = await lpGuiado(tab, chave, tipoNome, modelo, guiar === "abrir" && jaNaTela && !desdeGuia ? "tipo" : guiar, progresso);      // já na pré-análise: começa pelo Tipo
+      if (!g.ok) return { ok: false, erro: g.erro || "o modo guiado não terminou", cancelado: !!g.cancelado, passo: "guiado" };
+      guiouEscolha = true;
+    }
     progresso("aguardando o modelo carregar no editor…");
     let carregado = false; for (let k = 0; k < 40 && !carregado; k++) { await lpDorme(500); carregado = (await lpScript(tab.id, lpLerEditor)).some((h) => h && h.replace(/<[^>]+>/g, "").trim().length > 40); }
     if (!carregado) return { ok: false, erro: `escolhi o modelo “${modelo}”, mas o texto dele não apareceu no editor`, passo: "editor" };
@@ -442,6 +524,6 @@ async function lancarNoProjudi(m, abaStudio) {
     if (!ins.tituloAchado) avisos.push("não achei o título do ato no modelo: a minuta foi colocada no fim do texto");
     else if (!ins.assinaturaAchada) avisos.push("não achei a linha “..., data do sistema” no modelo: o texto-padrão do modelo foi mantido; apague o que sobrar");
     if (m.lembrar && escolhido) await lpLembrarModelo(m.serventiaUrl, tipoNome, escolhido);
-    return { ok: true, tipo: tipoNome, modelo, removidos: ins.removidos, aviso: avisos.join(" · ") };
+    return { ok: true, tipo: tipoNome, modelo, removidos: ins.removidos, guiado: guiouEscolha, aviso: avisos.join(" · ") };
   } finally { liberar(); }
 }

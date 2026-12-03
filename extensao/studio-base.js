@@ -1423,7 +1423,7 @@
       let r = null;
       for (let tentativa = 0; tentativa < 2; tentativa++) {
         btLP.disabled = true; dizLP("Iniciando…");
-        r = await Promise.race([chrome.runtime.sendMessage({ acao: "lancar-projudi", processo, serventiaUrl, texto: texto2, html, tituloAto: rotulo, modeloNome, lembrar, tipoEscolhido }), new Promise((ok) => setTimeout(() => ok({ ok: false, erro: "a extensão não respondeu em 4 minutos; clique de novo (se persistir, recarregue o Projudi e esta aba)" }), 240000))]);
+        r = await Promise.race([chrome.runtime.sendMessage({ acao: "lancar-projudi", processo, serventiaUrl, texto: texto2, html, tituloAto: rotulo, modeloNome, lembrar, tipoEscolhido }), new Promise((ok) => setTimeout(() => ok({ ok: false, erro: "a extensão não respondeu em 20 minutos (se você estava escolhendo o Tipo e o Modelo no Projudi, volte a clicar); clique de novo (se persistir, recarregue o Projudi e esta aba)" }), 1200000))]);
         if (!r?.ok && r?.passo === "modelo" && !modeloNome && tentativa === 0) {      // o “<Tipo> Padrão” não existe no Projudi deste usuário: pergunta qual dos modelos dele usar e tenta de novo
           btLP.disabled = false; dizLP("");
           const e = await escolherModelo({ info: infoModelos?.ok ? infoModelos : { tipo: "", modelos: [], capturado: false }, nomeSv, aviso: `o Projudi não tem o modelo “${infoModelos?.tipo ? infoModelos.tipo + " Padrão" : "padrão"}” para você. Escolha (ou digite) o modelo que você usa.` });

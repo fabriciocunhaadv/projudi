@@ -93,7 +93,7 @@ with sync_playwright() as p:
     assert list(lemb.values()) == ["Decisão Cível"] and list(lemb.keys())[0].endswith("|Decisão"), lemb
     # E) a escolha sem “lembrar” não grava nada novo; modelo que não existe falha no passo “modelo” (a janelinha do Studio então pergunta de novo)
     st.update({"tipo": "", "modelo": "", "excluiu": False}); aba.goto("https://projudi.tjgo.jus.br/form")
-    r = sw.evaluate("m => lancarNoProjudi(m, null)", {**MIN, "modeloNome": "Modelo que não existe", "serventiaUrl": SV}); print("E", r)
+    r = sw.evaluate("m => lancarNoProjudi(m, null)", {**MIN, "modeloNome": "Modelo que não existe", "serventiaUrl": SV, "guiadoNaFalha": False}); print("E", r)
     assert not r["ok"] and r.get("passo") == "modelo", r
     # F) lista de modelos do usuário: lê os já capturados em “Modelos do Projudi”, diz se existe o Padrão e qual escolha está lembrada
     sw.evaluate("""async () => { await chrome.storage.local.set({ modelos: { serventias: { "Montes Claros de Goiás - Vara Cível - GO": { modelos: [
@@ -116,7 +116,51 @@ with sync_playwright() as p:
     r3 = sw.evaluate("m => lancarNoProjudi(m, null)", SEM); print("G2", r3)
     assert not r3["ok"] and r3.get("passo") == "tipo" and "escolha o tipo" in r3["erro"], r3
     # sem aba do Projudi aberta: não cria aba nova
-    aba.close(); r2 = sw.evaluate("m => lancarNoProjudi(m, null)", {**MIN, "html": ""})
+    # H) PLANO B GUIADO: o modelo escolhido não existe → em vez de falhar, a extensão PEDE para a pessoa escolher o Modelo na própria tela, espera, pergunta “posso lançar?” e só então coloca a minuta
+    import time
+    def espera(cond, seg=45):
+        t0 = time.time()
+        while time.time() - t0 < seg:
+            try:
+                v = cond()
+                if v: return v
+            except Exception: pass
+            time.sleep(0.4)
+        return None
+    def painel(aba): return aba.evaluate("document.getElementById('lp-guia') ? document.getElementById('lp-guia').innerText : ''")
+    aba.close(); st.update({"tipo": "", "modelo": "", "excluiu": False}); aba = ctx.new_page(); aba.goto("https://projudi.tjgo.jus.br/form")
+    sw.evaluate("m => { globalThis.__r = null; lancarNoProjudi(m, null).then((r) => { globalThis.__r = r; }); return 1; }", {**MIN, "modeloNome": "Modelo que não existe"})
+    assert espera(lambda: "PASSO 3" in painel(aba), 150), ("o painel do passo do Modelo não apareceu", painel(aba))
+    assert st["tipo"] == "Decisão", "o Tipo a extensão ainda escolhe sozinha; só o que falhou vira pedido"
+    assert "Modelo que não existe" in painel(aba) or "sugestão" in painel(aba)
+    assert sw.evaluate("globalThis.__r") is None, "enquanto a pessoa não escolhe, nada é lançado nem devolvido"
+    ck0 = aba.evaluate("window.__ck || ''"); assert "habilitação" not in ck0
+    st["modelo"] = "Decisão Padrão"; aba.goto("https://projudi.tjgo.jus.br/form")      # a pessoa escolheu o modelo (a tela recarrega, e o painel precisa voltar sozinho)
+    assert espera(lambda: "PASSO 4" in painel(aba)), ("o pedido de confirmação não apareceu", painel(aba))
+    assert "Posso colocar a minuta" in painel(aba) and aba.locator("#lp-guia button:has-text('Sim, lançar')").count() == 1 and aba.locator("#lp-guia button:has-text('Cancelar')").count() == 1
+    assert "habilitação" not in aba.evaluate("window.__ck || ''"), "antes do “sim” nada é escrito no editor"
+    aba.click("#lp-guia button:has-text('Sim, lançar')")
+    rH = espera(lambda: sw.evaluate("globalThis.__r"), 40); print("H", rH)
+    assert rH and rH["ok"] and rH.get("guiado") is True and "habilitação" in aba.evaluate("window.__ck") and st["excluiu"] is False, rH
+    ck = aba.evaluate("window.__ck"); assert ck.count("DECISÃO") == 1 and "MCG, data do sistema" in ck and "Atenda-se" not in ck, ("entrou no corpo, abaixo do título, sem mexer no resto", ck)
+    assert aba.evaluate("!document.getElementById('lp-guia')"), "o painel some no fim"
+    # I) CANCELAR no último passo: nada é escrito
+    st.update({"tipo": "Decisão", "modelo": "Decisão Padrão", "excluiu": False}); aba.goto("https://projudi.tjgo.jus.br/form")
+    sw.evaluate("m => { globalThis.__r = null; lancarNoProjudi(m, null).then((r) => { globalThis.__r = r; }); return 1; }", {**MIN, "guiado": True})
+    assert espera(lambda: "PASSO 4" in painel(aba)), ("com tipo e modelo já escolhidos, o modo guiado vai direto ao “posso lançar?”", painel(aba))
+    aba.click("#lp-guia button:has-text('Cancelar')"); rI = espera(lambda: sw.evaluate("globalThis.__r"), 30); print("I", rI)
+    assert rI and not rI["ok"] and rI.get("cancelado") is True and "habilitação" not in aba.evaluate("window.__ck || ''"), rI
+    # J) guiado do começo ao fim, com a pessoa escolhendo Tipo e depois Modelo (a extensão não escolhe nada sozinha)
+    st.update({"tipo": "", "modelo": "", "excluiu": False}); aba.goto("https://projudi.tjgo.jus.br/form")
+    sw.evaluate("m => { globalThis.__r = null; lancarNoProjudi(m, null).then((r) => { globalThis.__r = r; }); return 1; }", {**MIN, "guiado": True})
+    assert espera(lambda: "PASSO 2" in painel(aba)), ("pede o Tipo de Arquivo", painel(aba)); time.sleep(2.5)
+    assert st["tipo"] == "" and st["modelo"] == "", "no modo guiado a extensão NÃO escolhe nada sozinha"
+    st["tipo"] = "Decisão"; aba.goto("https://projudi.tjgo.jus.br/form"); assert espera(lambda: "PASSO 3" in painel(aba)), ("depois do Tipo, pede o Modelo", painel(aba))
+    st["modelo"] = "Decisão Padrão"; aba.goto("https://projudi.tjgo.jus.br/form"); assert espera(lambda: "PASSO 4" in painel(aba)), ("depois do Modelo, pergunta se pode lançar", painel(aba))
+    aba.click("#lp-guia button:has-text('Sim, lançar')"); rJ = espera(lambda: sw.evaluate("globalThis.__r"), 40); print("J", rJ)
+    assert rJ and rJ["ok"] and "habilitação" in aba.evaluate("window.__ck"), rJ
+    aba.close()
+    r2 = sw.evaluate("m => lancarNoProjudi(m, null)", {**MIN, "html": ""})
     assert not r2["ok"] and "não há aba do Projudi" in r2["erro"], r2
     r4 = sw.evaluate("m => lancarNoProjudi(m, null)", {**SEM, "tipoEscolhido": "Despacho"})      # com o tipo escolhido passa da checagem do tipo e só falha adiante (sem aba)
     assert not r4["ok"] and r4.get("passo") != "tipo" and "não há aba do Projudi" in r4["erro"], r4
