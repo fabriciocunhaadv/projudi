@@ -287,11 +287,18 @@
     const c = terceiroLimpo(el); c.style.cssText = "position:fixed;left:-99999px;top:0;width:800px;white-space:normal"; document.body.appendChild(c);
     const linhas = (c.innerText || "").split(/\n+/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean); c.remove(); return linhas.join("\n");
   }
+  // Onde está a minuta na tela: na visão normal é o card `div.font-serif`; em TELA CHEIA é o “papel” (`article[data-testid=papel-minuta]`), cujo corpo vem dentro de um div próprio.
+  function raizMinuta() { return document.querySelector('[data-testid="papel-minuta"]') || document.querySelector("div.font-serif"); }
+  function blocosMinuta(raiz) {
+    if (!raiz.matches('[data-testid="papel-minuta"]')) return [...raiz.children];
+    const f = [...raiz.children], corpo = f.slice(3).flatMap((e) => (e.matches("div.space-y-4") && e.firstElementChild ? [...e.firstElementChild.children] : [e]));
+    return [f[1], ...corpo].filter(Boolean);      // título + seções (o cabeçalho e os dados das partes ficam de fora, como na visão normal)
+  }
   function minutaDoPainel() {
-    const raiz = document.querySelector("div.font-serif"); if (!raiz) return "";
+    const raiz = raizMinuta(); if (!raiz) return "";
     const tp = raiz.querySelector(".minuta-terceiro, [data-testid='minuta-terceiro-campo']"); if (tp) { const t = textoDoTerceiro(tp); if (t.length > 20) return t; }
     const linhas = [];
-    const blocos = [...raiz.children];
+    const blocos = blocosMinuta(raiz);
     blocos.forEach((bl, i) => {
       if (bl.id === "tour-meta-parties-box") return;
       const md = bl.querySelector(".markdown-body"), h = bl.querySelector(":scope > h3");
@@ -307,7 +314,7 @@
   window.__projudiMinutaDoPainel = minutaDoPainel;      // usado nos testes
   // Mesma minuta, em HTML simples (títulos, parágrafos, citações, negrito e itálico preservados).
   function minutaHtmlDoPainel() {
-    const raiz = document.querySelector("div.font-serif"); if (!raiz) return "";
+    const raiz = raizMinuta(); if (!raiz) return "";
     const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const limpo = (no) => {
       if (no.nodeType === 3) {      // texto com quebras de linha preservadas pelo CSS (white-space: pre-*) vira <br>
@@ -327,7 +334,7 @@
     const tp = raiz.querySelector(".minuta-terceiro, [data-testid='minuta-terceiro-campo']");
     if (tp) { const h = [...terceiroLimpo(tp).childNodes].map(limpo).join(""); if (h.replace(/<[^>]+>/g, "").trim().length > 20) return h; }      // minuta de terceiros: parágrafos, negrito, itálico, citações e listas como na tela
     const saida = [];
-    [...raiz.children].forEach((bl, i) => {
+    blocosMinuta(raiz).forEach((bl, i) => {
       if (bl.id === "tour-meta-parties-box") return;
       const md = bl.querySelector(".markdown-body"), h = bl.querySelector(":scope > h3");
       if (md) { if (h) saida.push(`<h3>${esc(texto(h))}</h3>`); saida.push([...md.childNodes].map(limpo).join("")); }
@@ -1300,6 +1307,7 @@
     .tip::after{content:"";position:absolute;top:100%;width:12px;height:12px;background:#0b1626;border-right:1.5px solid #4fb0ff;border-bottom:1.5px solid #4fb0ff;transform:rotate(45deg);margin-top:-7px}
     .w.i .tip::after{left:50%;margin-left:-6px}.w:not(.i) .tip::after{right:46px}
     .bw:hover .tip,.bw:focus-within .tip{opacity:1;visibility:visible;transform:translateY(0)}
+    .w.oc .tip,.w:has(.sv[style*="flex"]) .tip,.w:has(.r[style*="block"]) .tip{display:none!important}      /* o balão de ajuda some ao clicar e enquanto houver painel de escolha ou mensagem (não cobre nada) */
     .tip h4{margin:0 0 5px;font:800 14px system-ui,sans-serif;color:#fff;display:flex;align-items:center;gap:7px}.tip h4 i{font-style:normal;background:#4fb0ff;color:#02101e;border-radius:999px;font-size:10.5px;padding:2px 8px}
     .tip p{margin:0 0 7px;color:#bcd3e8}
     .tip ol{margin:0 0 8px;padding-left:19px}.tip li{margin:3px 0}.tip li b{color:#fff}
@@ -1332,7 +1340,7 @@
     try {
       // Minuta do resultado: o botão fica no FIM da minuta (no espaço reservado pelo Studio depois da assinatura), e só aparece quando a pessoa rola até lá.
       // Sem esse espaço (Studio mais antigo) ou no resultado do Turbo, continua flutuante como antes.
-      const vaga = document.querySelector('[data-testid="slot-lancar-projudi"]');
+      const vaga = document.querySelector('[data-testid="minuta-tela-cheia"] [data-testid="slot-lancar-projudi"]') || document.querySelector('[data-testid="slot-lancar-projudi"]');
       if (vaga && !resultadoTurbo()) { if (hostLP.parentElement !== vaga) vaga.appendChild(hostLP); wLP.classList.add("i"); }
       else { wLP.classList.remove("i"); if (hostLP.parentElement !== document.documentElement) document.documentElement.appendChild(hostLP); }
       wLP.style.display = (minutaDoPainel().length > 200 || resultadoTurbo()) ? "flex" : "none";
@@ -1395,12 +1403,14 @@
       svLP.style.display = "flex";
     });
   }
+  btLP.onmouseleave = () => wLP.classList.remove("oc");
   btLP.onclick = async () => {
+    wLP.classList.add("oc"); btLP.blur();      // fecha o balão de ajuda no clique
     try {
       // se o usuário ainda está digitando direto na minuta, fecha o campo (que salva sozinho) e espera a visão formatada voltar antes de ler
       const ativo = document.activeElement;
-      if (ativo && ativo.tagName === "TEXTAREA" && ativo.closest("div.font-serif")) { ativo.blur(); await esperar(() => !document.querySelector("div.font-serif textarea"), 4000); await esperar(() => false, 300); }
-      if (ativo && ativo.isContentEditable && ativo.closest("div.font-serif")) { ativo.blur(); await esperar(() => !document.querySelector("div.font-serif [contenteditable=true]"), 4000); await esperar(() => false, 500); }      // editor com a formatação à vista: sair do campo salva e a visão formatada volta
+      if (ativo && ativo.tagName === "TEXTAREA" && ativo.closest("div.font-serif, [data-testid=papel-minuta]")) { ativo.blur(); await esperar(() => !document.querySelector("div.font-serif textarea, [data-testid=papel-minuta] textarea"), 4000); await esperar(() => false, 300); }
+      if (ativo && ativo.isContentEditable && ativo.closest("div.font-serif, [data-testid=papel-minuta]")) { ativo.blur(); await esperar(() => !document.querySelector("div.font-serif [contenteditable=true]"), 4000); await esperar(() => false, 500); }      // editor com a formatação à vista: sair do campo salva e a visão formatada volta
       const turbo = resultadoTurbo() ? lerResultadoTurbo() : null;
       const texto2 = turbo ? turbo.texto : await lerMinuta(), html = turbo ? turbo.html : minutaHtmlDoPainel();
       if (!texto2) { dizLP("Não achei a minuta nesta tela.", true); return; }
@@ -1422,37 +1432,14 @@
           if (!esc) return;
           serventiaUrl = esc.url; nomeSv = esc.nome;
         }
-        // passo 2: o modelo (cada usuário tem os seus; quem tem “<Tipo> Padrão” segue como antes, sem pergunta extra)
+        // Tipo e Modelo NÃO são mais perguntados aqui: depois da serventia a extensão vai direto ao Projudi e a pessoa escolhe lá (modo guiado), com o painel de ajuda.
         modeloNome = ""; lembrar = false; infoModelos = null; tipoEscolhido = "";
-        const pedirModelos = async () => { try { infoModelos = await chrome.runtime.sendMessage({ acao: "lancar-modelos", serventia: nomeSv, serventiaUrl, texto: texto2.slice(0, 4000), tituloAto: rotulo, tipoEscolhido }); } catch (e) { /* sem a lista: tenta o padrão */ } };
-        await pedirModelos();
-        // minuta sem título do ato (Despacho / Decisão / Sentença): em vez de dar erro, o usuário escolhe o tipo
-        if (!infoModelos?.tipo) {
-          const tp = await escolherTipo({ nomeSv, voltar: !!sv?.serventias?.length });
-          if (tp === "voltar") { if (sv?.serventias?.length) continue etapa; }
-          else if (!tp) return;
-          else { tipoEscolhido = tp; await pedirModelos(); }
-        }
-        if (infoModelos?.ok && infoModelos.tipo) {
-          // o usuário gosta de trocar de modelo: NUNCA vai sozinho; pergunta sempre (com botões para repetir o da última vez ou usar o padrão)
-          {
-            const e = await escolherModelo({ info: infoModelos, nomeSv, aviso: infoModelos.lembrado ? `da última vez você usou “${infoModelos.lembrado}”.` : infoModelos.capturado && !infoModelos.padrao ? `não achei “${infoModelos.tipo} Padrão” entre os seus modelos.` : "" });
-            if (e === "voltar") { if (sv?.serventias?.length) continue etapa; }
-            else if (!e) return;
-            else { modeloNome = e.nome; lembrar = e.lembrar; }
-          }
-        }
         break;
       }
       let r = null;
       for (let tentativa = 0; tentativa < 2; tentativa++) {
         btLP.disabled = true; dizLP("Iniciando…");
-        r = await Promise.race([chrome.runtime.sendMessage({ acao: "lancar-projudi", processo, serventiaUrl, texto: texto2, html, tituloAto: rotulo, modeloNome, lembrar, tipoEscolhido }), new Promise((ok) => setTimeout(() => ok({ ok: false, erro: "a extensão não respondeu em 20 minutos (se você estava escolhendo o Tipo e o Modelo no Projudi, volte a clicar); clique de novo (se persistir, recarregue o Projudi e esta aba)" }), 1200000))]);
-        if (!r?.ok && r?.passo === "modelo" && !modeloNome && tentativa === 0) {      // o “<Tipo> Padrão” não existe no Projudi deste usuário: pergunta qual dos modelos dele usar e tenta de novo
-          btLP.disabled = false; dizLP("");
-          const e = await escolherModelo({ info: infoModelos?.ok ? infoModelos : { tipo: "", modelos: [], capturado: false }, nomeSv, aviso: `o Projudi não tem o modelo “${infoModelos?.tipo ? infoModelos.tipo + " Padrão" : "padrão"}” para você. Escolha (ou digite) o modelo que você usa.` });
-          if (e && e !== "voltar") { modeloNome = e.nome; lembrar = e.lembrar; continue; }
-        }
+        r = await Promise.race([chrome.runtime.sendMessage({ acao: "lancar-projudi", processo, serventiaUrl, texto: texto2, html, tituloAto: rotulo, modeloNome, lembrar, tipoEscolhido, guiado: true }), new Promise((ok) => setTimeout(() => ok({ ok: false, erro: "a extensão não respondeu em 20 minutos (se você estava escolhendo o Tipo e o Modelo no Projudi, volte a clicar); clique de novo (se persistir, recarregue o Projudi e esta aba)" }), 1200000))]);
         break;
       }
       if (r?.ok) dizLP(`Pronto: ${r.tipo} / “${r.modelo}” com a minuta no editor do Projudi. Confira e clique em “Salvar Texto Parcial”.${r.aviso ? " ⚠ " + r.aviso : ""}`, false, 20000);

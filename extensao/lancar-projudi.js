@@ -402,11 +402,11 @@ async function lpGuiado(tab, chave, tipoNome, modelo, desde, progresso) {
     }
     if (desde === "abrir" || desde === "tipo") {
       progresso("aguardando você escolher o Tipo de Arquivo…");
-      const r = await lpPedir(tab, "PASSO 2 · TIPO DE ARQUIVO", `Escolha o TIPO DE ARQUIVO no campo “Tipo de Arquivo” (sugestão: ${tipoNome}). Eu continuo sozinha assim que você escolher.`, [{ id: "cancelar", rotulo: "Cancelar" }], async () => !!(await valorDe("Tipo de Arquivo")));
+      const r = await lpPedir(tab, "PASSO 2 · TIPO DE ARQUIVO", `Escolha o TIPO DE ARQUIVO no campo “Tipo de Arquivo” ${tipoNome ? `(sugestão: ${tipoNome})` : ""}. Eu continuo sozinha assim que você escolher.`, [{ id: "cancelar", rotulo: "Cancelar" }], async () => !!(await valorDe("Tipo de Arquivo")));
       if (!r.ok) return cancel(r);
     }
     progresso("aguardando você escolher o Modelo…");
-    const r2 = await lpPedir(tab, "PASSO 3 · MODELO", `Agora escolha o MODELO no campo “Modelo” (sugestão: ${modelo}). Eu continuo quando o texto do modelo aparecer no editor.`, [{ id: "cancelar", rotulo: "Cancelar" }], async () => !!(await valorDe("Modelo")) && (await editorPronto()));
+    const r2 = await lpPedir(tab, "PASSO 3 · MODELO", `Agora escolha o MODELO no campo “Modelo” ${modelo ? `(sugestão: ${modelo})` : ""}. Eu continuo quando o texto do modelo aparecer no editor.`, [{ id: "cancelar", rotulo: "Cancelar" }], async () => !!(await valorDe("Modelo")) && (await editorPronto()));
     if (!r2.ok) return cancel(r2);
     const tipoFeito = await valorDe("Tipo de Arquivo"), modeloFeito = await valorDe("Modelo");
     const r3 = await lpPedir(tab, "PASSO 4 · POSSO LANÇAR?", `Tipo: ${tipoFeito || tipoNome} · Modelo: ${modeloFeito || modelo}. Posso colocar a minuta no corpo do modelo, abaixo do título do ato? O resto do modelo (cabeçalho e assinatura) fica como está.`, [{ id: "lancar", rotulo: "Sim, lançar" }, { id: "cancelar", rotulo: "Cancelar" }], null);
@@ -422,7 +422,7 @@ async function lancarNoProjudi(m, abaStudio) {
   if (!chave) return { ok: false, erro: ler ? "não achei o número do processo" : "não achei o número do processo na minuta aberta no Studio" };
   if (!ler && (!m.texto || m.texto.length < 50)) return { ok: false, erro: "a minuta está vazia" };
   const tipoNome = ler ? "" : (lpTipoDoAto(m.texto, m.tituloAto) || lpTipoCanon(m.tipoEscolhido));      // o título da minuta manda; sem ele, o tipo que o usuário escolheu na janelinha (nunca adivinha)
-  if (!ler && !tipoNome) return { ok: false, erro: "não consegui identificar se a minuta é despacho, decisão ou sentença (não achei o título do ato); clique em Lançar no Projudi de novo e escolha o tipo do ato", passo: "tipo" };
+  if (!ler && !tipoNome && m.guiado !== true) return { ok: false, erro: "não consegui identificar se a minuta é despacho, decisão ou sentença (não achei o título do ato); clique em Lançar no Projudi de novo e escolha o tipo do ato", passo: "tipo" };
   let sempreGuiado = false; try { sempreGuiado = !!(await chrome.storage.sync.get({ lancar_guiado: false })).lancar_guiado; } catch (e) { /* sem sync */ }
   const guiadoSempre = !ler && (m.guiado === true || (m.guiado !== false && sempreGuiado)), guiadoNaFalha = !ler && m.guiadoNaFalha !== false;      // guiado = a pessoa escolhe Tipo e Modelo; “na falha” = a extensão tenta sozinha e, se não der, passa a vez
   const escolhido = String(m.modeloNome || "").replace(/\s+/g, " ").trim().slice(0, 200);      // o usuário (ou a escolha lembrada) indicou o modelo; senão, “<Tipo> Padrão”
