@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Conclusões Projudi",
-  "version": "5.7.4",
+  "version": "5.8.0",
   "description": "Confere automaticamente as conclusões não analisadas e pré-analisadas de cada serventia no Projudi/TJGO.",
   "permissions": [
     "activeTab",
@@ -63,7 +63,8 @@
         "painel.html",
         "pauta.html",
         "iniciar.html",
-        "seeu.html"
+        "seeu.html",
+        "sentenca-video.html"
       ],
       "matches": [
         "https://judicial-mysql.assessor.net.br/*"
