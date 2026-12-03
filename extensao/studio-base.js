@@ -1281,6 +1281,30 @@
     .w.i{position:static;right:auto;bottom:auto;z-index:auto;align-items:center;margin:4px auto 0}
     button{font:700 14px system-ui,sans-serif;padding:11px 18px;border:0;border-radius:999px;cursor:pointer;background:linear-gradient(135deg,#0b3d7a,#1565c0);color:#fff;box-shadow:0 4px 16px #0b3d7a88}
     button:hover{filter:brightness(1.12)} button:disabled{opacity:.7;cursor:wait}
+    /* botão “Lançar no Projudi” do Studio: degradê que corre, brilho que passa, anel pulsando e foguete animado */
+    .bw{position:relative;display:inline-block}
+    button.p{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:9px;padding:13px 24px 13px 18px;font:800 15.5px/1 system-ui,Segoe UI,sans-serif;letter-spacing:.02em;color:#fff;border:1.5px solid #9fd8ff;border-radius:999px;background:linear-gradient(110deg,#0a3a86,#1976d2,#00b4ff,#7c4dff,#1976d2,#0a3a86);background-size:300% 100%;animation:lpFluxo 5s linear infinite,lpAnel 2.4s ease-out infinite;box-shadow:0 6px 22px #0b5dd199,0 0 0 0 #4fb0ffaa;text-shadow:0 1px 6px #00000066;transition:transform .15s}
+    button.p:hover{transform:translateY(-2px) scale(1.04);filter:brightness(1.12)} button.p:active{transform:scale(.98)} button.p:disabled{animation:lpFluxo 2.2s linear infinite;opacity:.85;cursor:wait}
+    button.p .sh{position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,#ffffffaa,transparent);transform:skewX(-20deg);animation:lpBrilho 3s ease-in-out infinite;pointer-events:none}
+    button.p .ic{width:24px;height:24px;flex:none;filter:drop-shadow(0 0 6px #cfeaff);animation:lpFoguete 1.6s ease-in-out infinite}
+    button.p .ic .ch{transform-origin:12px 20px;animation:lpChama .35s ease-in-out infinite alternate}
+    @keyframes lpFluxo{0%{background-position:0 0}100%{background-position:300% 0}}
+    @keyframes lpBrilho{0%,55%{left:-60%}100%{left:130%}}
+    @keyframes lpAnel{0%{box-shadow:0 6px 22px #0b5dd199,0 0 0 0 #4fb0ffaa}70%,100%{box-shadow:0 6px 22px #0b5dd199,0 0 0 16px #4fb0ff00}}
+    @keyframes lpFoguete{0%,100%{transform:translate(0,0) rotate(0)}50%{transform:translate(2px,-3px) rotate(6deg)}}
+    @keyframes lpChama{from{transform:scaleY(.7);opacity:.8}to{transform:scaleY(1.25);opacity:1}}
+    @media (prefers-reduced-motion:reduce){button.p,button.p .sh,button.p .ic,button.p .ic .ch{animation:none}}
+    .tip{position:absolute;bottom:calc(100% + 14px);width:350px;max-width:calc(100vw - 24px);background:#0b1626;color:#e8f2fc;border:1.5px solid #4fb0ff;border-radius:14px;padding:13px 15px 12px;font:12.5px/1.45 system-ui,Segoe UI,sans-serif;box-shadow:0 12px 40px #000a,0 0 28px #2b8cff55;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .18s,transform .18s,visibility .18s;pointer-events:none;z-index:5;text-align:left}
+    .w.i .tip{left:50%;margin-left:-175px}
+    .w:not(.i) .tip{right:0}
+    .tip::after{content:"";position:absolute;top:100%;width:12px;height:12px;background:#0b1626;border-right:1.5px solid #4fb0ff;border-bottom:1.5px solid #4fb0ff;transform:rotate(45deg);margin-top:-7px}
+    .w.i .tip::after{left:50%;margin-left:-6px}.w:not(.i) .tip::after{right:46px}
+    .bw:hover .tip,.bw:focus-within .tip{opacity:1;visibility:visible;transform:translateY(0)}
+    .tip h4{margin:0 0 5px;font:800 14px system-ui,sans-serif;color:#fff;display:flex;align-items:center;gap:7px}.tip h4 i{font-style:normal;background:#4fb0ff;color:#02101e;border-radius:999px;font-size:10.5px;padding:2px 8px}
+    .tip p{margin:0 0 7px;color:#bcd3e8}
+    .tip ol{margin:0 0 8px;padding-left:19px}.tip li{margin:3px 0}.tip li b{color:#fff}
+    .tip .vant{border-top:1px solid #ffffff1f;padding-top:7px;color:#cfe6ff}.tip .vant b{color:#7fe3b0}
+    .tip small{display:block;margin-top:6px;color:#8fa6bd;font-size:11px}
     .r{position:relative;max-width:340px;background:#0b1f3a;color:#fff;padding:8px 30px 8px 11px;border-radius:8px;box-shadow:0 2px 10px #0006;display:none;line-height:1.35}
     .r.e{background:#7a1010}
     .sv{display:none;flex-direction:column;gap:4px;max-width:360px;background:#fff;color:#12263f;border:1px solid #9bb6d6;border-radius:10px;padding:10px;box-shadow:0 4px 16px #0005}
@@ -1297,7 +1321,7 @@
     .sv .nota{font:12px system-ui,sans-serif;color:#5a6b80}
     .r .x{all:unset;position:absolute;top:4px;right:6px;width:20px;height:20px;line-height:20px;text-align:center;font:700 16px system-ui,sans-serif;color:#fff;opacity:.8;cursor:pointer;border-radius:50%}
     .r .x:hover{opacity:1;background:#ffffff33}
-  </style><div class="w"><div class="sv"></div><div class="r"><span class="t"></span><button class="x" type="button" title="Fechar esta mensagem" aria-label="Fechar">×</button></div><button class="p" title="Abre a pré-análise do processo no Projudi (na aba que você já deixou aberta), escolhe o tipo e o modelo padrão, coloca esta minuta no editor e abre o PDF dos autos ao lado. Não grava nada: você confere e salva.">⚖ Lançar no Projudi</button></div>`;
+  </style><div class="w"><div class="sv"></div><div class="r"><span class="t"></span><button class="x" type="button" title="Fechar esta mensagem" aria-label="Fechar">×</button></div><div class="bw"><div class="tip" role="tooltip"><h4>Lançar no Projudi com 1 clique <i>RÁPIDO</i></h4><p>Eu levo esta minuta até o editor da pré-análise, no corpo do modelo, sem mexer no resto.</p><ol><li><b>Clique no botão:</b> abro o processo e a serventia certos, na aba do Projudi que você já deixou aberta.</li><li><b>Tipo e modelo:</b> escolho sozinha. Se o Projudi não deixar, eu peço para você escolher e confirmo antes de lançar.</li><li><b>A minuta entra</b> no corpo do modelo, abaixo do título. Você confere e salva.</li></ol><div class="vant"><b>Se o Projudi oscilar ou demorar,</b> a extensão espera e tenta de novo sozinha, sem você gastar vários cliques.</div><small>Nada é salvo no Projudi sem você: ele só recebe o texto no editor.</small></div><button class="p" aria-label="Lançar no Projudi"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c3 2.2 5 5.6 5 9.5 0 1.6-.4 3-1 4.3H8c-.6-1.3-1-2.7-1-4.3C7 7.6 9 4.2 12 2z" fill="#ffffff22"/><circle cx="12" cy="9.5" r="1.9" fill="#fff"/><path d="M7.4 14l-3 3.6 3.2-.9M16.6 14l3 3.6-3.2-.9"/><g class="ch"><path d="M10 17.5c.4 1.7 1 2.9 2 4.2 1-1.3 1.6-2.5 2-4.2" fill="#ffb347" stroke="#ffd27a"/></g></svg><span class="tx">Lançar no Projudi</span><i class="sh"></i></button></div>`;
   const wLP = shLP.querySelector(".w"), btLP = shLP.querySelector("button.p"), rLP = shLP.querySelector(".r"), svLP = shLP.querySelector(".sv");
   let timerLP = null;
   // mensagem do botão: tem "×" para fechar; o aviso de sucesso some sozinho em 20 s (andamento e erro ficam até fechar)
