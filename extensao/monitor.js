@@ -140,7 +140,7 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
     if (m.acao === "monitor-estado") {
       const cfg = await monCfg(), { mon_estado: estado = null, mon_serv: serv = {}, mon_mem: mem = {}, mon_fila: fila = [], mon_chave_ruim: ruim = 0 } = await chrome.storage.local.get(["mon_estado", "mon_serv", "mon_mem", "mon_fila", "mon_chave_ruim"]);
       const al = await chrome.alarms.get(MON.ALARME);
-      return { ok: true, versao: chrome.runtime.getManifest().version, ligado: cfg.ligado, modos: cfg.modos, desligadas: cfg.desligadas, temChave: !!cfg.chave, chaveRecusada: !!ruim, estado, proximo: al ? al.scheduledTime : 0, pendentesEnvio: fila.length,
+      return { ok: true, versao: chrome.runtime.getManifest().version, ligado: cfg.ligado, modos: cfg.modos, desligadas: cfg.desligadas, temChave: !!cfg.chave, chaveRecusada: !!ruim, estado, proximo: al ? al.scheduledTime : 0, pendentesEnvio: fila.length, lendo: !!monitorRodando,
         serventias: Object.entries(serv).map(([k, v]) => ({ chave: k, nome: v.nome, visto: v.visto, memorizada: !!mem[k] })).sort((a, b) => b.visto - a.visto) };
     }
     return { ok: false, erro: "ação desconhecida" };

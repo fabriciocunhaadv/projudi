@@ -1204,7 +1204,7 @@
       return false;
     }
     if (m?.acao === "lancar-progresso" && window.__lerMinutaReqId) window.postMessage({ __projudiResp: "minuta-lancada", reqId: window.__lerMinutaReqId, tipo: "progresso", texto: String(m.texto || "") }, window.location.origin);      // andamento da leitura “Buscar minuta lançada”
-    if (m?.acao === "lancar-progresso") { if (btLP.disabled) dizLP(m.texto); return false; }      // andamento do botão “Lançar no Projudi” (definido mais abaixo)
+    if (m?.acao === "lancar-progresso") { if (btLP.disabled) dizLP(m.texto); try { atividadeLP("andamento", m.texto); } catch (e) { /* ainda não definido */ } return false; }      // andamento do botão “Lançar no Projudi” (definido mais abaixo)
     if (quadroSemApp()) return false;
     if ((m?.acao === "pdf-studio-progresso" || m?.acao === "pdf-studio-resultado" || m?.acao === "pdf-studio-pdf-parte") && window.top === window) {      // a página da extensão que trata o PDF avisa o andamento e o resultado: repassa ao app
       try { const { acao, ...resto } = m; window.postMessage({ __projudiResp: "pdf-tratar", tipo: acao === "pdf-studio-resultado" ? "resultado" : acao === "pdf-studio-pdf-parte" ? "pdf-parte" : "progresso", ...resto }, window.location.origin); } catch (e) { /* ignora */ }
@@ -1357,7 +1357,9 @@
     .r .x:hover{opacity:1;background:#ffffff33}
   </style><div class="w"><div class="sv"></div><div class="r"><span class="t"></span><button class="x" type="button" title="Fechar esta mensagem" aria-label="Fechar">×</button></div><div class="bw"><div class="tip" role="tooltip"><h4>Lançar no Projudi com 1 clique <i>RÁPIDO</i></h4><p>Eu levo esta minuta até o editor da pré-análise, no corpo do modelo, sem mexer no resto.</p><ol><li><b>Clique no botão:</b> abro o processo e a serventia certos, na aba do Projudi que você já deixou aberta.</li><li><b>Tipo e modelo:</b> escolho sozinha. Se o Projudi não deixar, eu peço para você escolher e confirmo antes de lançar.</li><li><b>A minuta entra</b> no corpo do modelo, abaixo do título. Você confere e salva.</li></ol><div class="vant"><b>Se o Projudi oscilar ou demorar,</b> a extensão espera e tenta de novo sozinha, sem você gastar vários cliques.</div><small>Nada é salvo no Projudi sem você: ele só recebe o texto no editor.</small></div><button class="p" aria-label="Lançar no Projudi"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c3 2.2 5 5.6 5 9.5 0 1.6-.4 3-1 4.3H8c-.6-1.3-1-2.7-1-4.3C7 7.6 9 4.2 12 2z" fill="#ffffff22"/><circle cx="12" cy="9.5" r="1.9" fill="#fff"/><path d="M7.4 14l-3 3.6 3.2-.9M16.6 14l3 3.6-3.2-.9"/><g class="ch"><path d="M10 17.5c.4 1.7 1 2.9 2 4.2 1-1.3 1.6-2.5 2-4.2" fill="#ffb347" stroke="#ffd27a"/></g></svg><span class="tx">Lançar no Projudi</span><i class="sh"></i></button></div>`;
   const wLP = shLP.querySelector(".w"), btLP = shLP.querySelector("button.p"), rLP = shLP.querySelector(".r"), svLP = shLP.querySelector(".sv");
-  let timerLP = null;
+  let timerLP = null, lpProc = "";
+  // o “cérebro” do Studio (tela Memória do Sistema) acompanha o que a extensão faz: cada passo do Lançar vai para a página por postMessage
+  const atividadeLP = (estado, texto) => { try { window.postMessage({ __projudiAtividade: 1, id: "lancar", fonte: "lancar", estado, processo: lpProc, texto: String(texto || "").slice(0, 200) }, window.location.origin); } catch (e) { /* sem página */ } };
   // mensagem do botão: tem "×" para fechar; o aviso de sucesso some sozinho em 20 s (andamento e erro ficam até fechar)
   const dizLP = (t, erro = false, ms = 0) => { clearTimeout(timerLP); rLP.querySelector(".t").textContent = t; rLP.className = "r" + (erro ? " e" : ""); rLP.style.display = t ? "block" : "none"; if (t && ms) timerLP = setTimeout(() => dizLP(""), ms); };
   rLP.querySelector(".x").onclick = () => dizLP("");
@@ -1442,6 +1444,7 @@
       if (!texto2) { dizLP("Não achei a minuta nesta tela.", true); return; }
       const processo = numeroLP();
       if (!processo) { dizLP("Não achei o número do processo nesta tela.", true); return; }
+      lpProc = processo;
       // em qual serventia do Projudi lançar? (só as que não estão ocultas na extensão); a última escolhida já vem marcada
       const hRes = painelResultado(), rotulo = hRes ? texto(hRes.parentElement).replace(/Resultado\s*&\s*An[aá]lise/i, "").trim().slice(0, 60) : "";      // rótulo do card (ex.: DECISÃO INTERLOCUTÓRIA)
       let serventiaUrl = "", nomeSv = "", modeloNome = "", lembrar = false, infoModelos = null, sv = null, tipoEscolhido = "";
@@ -1464,13 +1467,14 @@
       }
       let r = null;
       for (let tentativa = 0; tentativa < 2; tentativa++) {
-        btLP.disabled = true; dizLP("Iniciando…");
+        btLP.disabled = true; dizLP("Iniciando…"); atividadeLP("andamento", "iniciando…");
         r = await Promise.race([chrome.runtime.sendMessage({ acao: "lancar-projudi", processo, serventiaUrl, texto: texto2, html, tituloAto: rotulo, modeloNome, lembrar, tipoEscolhido, guiado: true }), new Promise((ok) => setTimeout(() => ok({ ok: false, erro: "a extensão não respondeu em 20 minutos (se você estava escolhendo o Tipo e o Modelo no Projudi, volte a clicar); clique de novo (se persistir, recarregue o Projudi e esta aba)" }), 1200000))]);
         break;
       }
       if (r?.ok) dizLP(`Pronto: ${r.tipo} / “${r.modelo}” com a minuta no editor do Projudi. Confira e clique em “Salvar Texto Parcial”.${r.aviso ? " ⚠ " + r.aviso : ""}`, false, 20000);
       else dizLP("Não deu certo: " + (r?.erro || "sem resposta da extensão") + (r?.passo ? ` (passo: ${r.passo})` : ""), true);
-    } catch (e) { dizLP("Não deu certo: " + (e.message || e) + " (se a extensão foi atualizada, recarregue esta aba)", true); }
+      atividadeLP(r?.ok ? "ok" : (r?.cancelado ? "cancelado" : "erro"), r?.ok ? `${r.tipo || ""} / ${r.modelo || ""}` : (r?.erro || ""));
+    } catch (e) { dizLP("Não deu certo: " + (e.message || e) + " (se a extensão foi atualizada, recarregue esta aba)", true); atividadeLP("erro", e.message || String(e)); }
     finally { btLP.disabled = false; }
   };
   document.documentElement.appendChild(hostLP);
