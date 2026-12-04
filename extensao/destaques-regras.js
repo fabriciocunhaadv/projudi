@@ -40,7 +40,7 @@
 
   /** Devolve { trechos: [{ texto, cores: [...] }], total } com o texto grifado da minuta (trechos colados viram um só). */
   function acharDestaques(html, opcoes = {}) {
-    const max = opcoes.maxTrechos || 8, maxChars = opcoes.maxChars || 600;
+    const max = opcoes.maxTrechos || 8, maxChars = opcoes.maxChars || 20000;
     const limpo = String(html || "").replace(/<!--[\s\S]*?-->/g, "").replace(/<(style|script)\b[\s\S]*?<\/\1\s*>/gi, "");
     const re = /<\/?([a-zA-Z][\w:-]*)([^>]*)>|([^<]+)/g, pilha = [];
     const segmentos = [];

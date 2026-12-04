@@ -7,7 +7,7 @@
 - Regras: pedir autorização antes de mexer no monitor/erros e em mudanças grandes; desfazer o que ele não gostar; **não** contornar proteção anti-bot (Planalto/Cloudflare); **não** usar LexNode (usa Grounding do Gemini); vídeos de uso ficam em outra conversa.
 
 ## Repositórios
-1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.2** (próxima: 5.9.3; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
+1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.3** (próxima: 5.9.4; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
 2. **Studio** `fabriciocunhaadv/assessor-judicial-mysql` (React+Vite+TS, Express, MySQL Hostinger, Gemini). Deploy a partir da `main`. Local: `/home/user/assessor-judicial-mysql`.
 
 ## Pontes extensão ↔ Studio
@@ -631,3 +631,6 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 - `studio-base.js`: constante `DECOR` (seletores dos elementos decorativos) removida na extração do corpo da minuta (`linhasDoBloco` no caminho de texto e guarda em `limpo()` no caminho HTML).
 - Teste: `tests/e2e_lancar_corpo_da_minuta.py` (ícones "§", "▤", janelinha, botão etc.; passa).
 - Lado Studio (branch `claude/abertura-studio`): tirado o botão flutuante "Injetar no Caderno de Teses"; colar da minuta (Word) mantém negrito/itálico/citação/listas; botão "Citação" na barra de edição.
+
+## Extensão 5.9.3 (04/12/2026) — varredura mostra o texto grifado COMPLETO — EM TESTE, NÃO PUBLICADO
+- Pedido do usuário: o trecho grifado aparecia cortado com "…". `destaques-regras.js`: limite padrão de caracteres por trecho de 600 para 20000 (na prática, inteiro).
