@@ -80,6 +80,12 @@ def main():
         sw.evaluate("chrome.storage.local.set({ estado: { status: 'ok', quando: 1, serventias: [] }, varredura_pre: { estado: 'rodando', ts: Date.now(), batida: Date.now(), total: 5, feitos: 1, achados: [], falhas: [] } })")
         bloq = rodar("verificar()", "estado")
         ok(bloq and bloq["status"] == "erro" and "varredura" in bloq["mensagem"].lower(), f"verificação normal durante a varredura: avisa o motivo ({bloq and bloq.get('mensagem', '')[:70]!r})")
+        # o monitor também espera (prioridade da varredura), e uma varredura sem batida há mais de 3 min (travada) deixa de mandar
+        sw.evaluate("chrome.storage.local.set({ mon_cfg: { ligado: true, chave: 'x'.repeat(30) } })")
+        r = sw.evaluate("monCiclo('teste')"); ok(r and r.get("estado") == "ocupado", f"monitor durante a varredura: espera o próximo ciclo ({r})")
+        ok(sw.evaluate("varreduraAtiva()") is True, "varredura com batida recente: ativa")
+        sw.evaluate("chrome.storage.local.set({ varredura_pre: { estado: 'rodando', ts: Date.now() - 600000, batida: Date.now() - 600000, achados: [], falhas: [] } })")
+        ok(sw.evaluate("varreduraAtiva()") is False, "varredura travada (sem batida há 10 min) NÃO bloqueia as outras leituras")
         sw.evaluate("chrome.storage.local.set({ varredura_pre: { estado: 'concluida', ts: Date.now(), batida: Date.now(), achados: [], falhas: [] } })")
         livre = rodar("verificar()", "estado")
         ok(livre and livre["status"] == "ok", "terminou a varredura: a verificação normal volta a funcionar")

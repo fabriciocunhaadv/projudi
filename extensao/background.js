@@ -74,14 +74,17 @@ function mesmaServentia(tela, lista) {
 
 const ocioso = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+/** A varredura de pré-análises é a tarefa PRINCIPAL do juiz: enquanto ela está ativa (batida nos últimos 3 min), o monitor, a verificação normal e o lote de PDFs esperam. */
+async function varreduraAtiva() {
+  const { varredura_pre: v } = await chrome.storage.local.get("varredura_pre");
+  return !!v && (v.estado === "rodando" || v.estado === "iniciando") && Date.now() - (v.batida || v.ts || 0) < 3 * 60_000;
+}
 let rodandoTodas = false;      // a leitura "todas as serventias" da varredura está em andamento
 async function verificar(todas = false, selecao = null) {      // todas=true (varredura do juiz): lê TODAS as serventias, sem filtro nem "ocultas", e guarda em estado_varredura (não mexe no painel do monitor)
   const KEY = todas ? "estado_varredura" : "estado";
   // A varredura de pré-análises e a verificação normal usam a MESMA sessão do Projudi (cada uma troca de serventia): juntas, uma atrapalha a outra (a verificação refaz a leitura várias vezes
   // e demora muito, ou nem começa e fica "Verificando…" sem fim). Por isso uma espera a outra, e quem fica de fora AVISA o motivo em vez de ficar parado.
-  const { varredura_pre: vp } = await chrome.storage.local.get("varredura_pre");
-  const varreduraAtiva = !!vp && (vp.estado === "rodando" || vp.estado === "iniciando") && Date.now() - (vp.batida || vp.ts || 0) < 3 * 60_000;
-  if (!todas && (varreduraAtiva || rodandoTodas)) { await chrome.storage.local.set({ estado: { status: "erro", mensagem: "A varredura de pré-análises está lendo o Projudi agora (as duas usam a mesma sessão e uma atrapalha a outra). Espere ela terminar, ou cancele no Studio, e clique em Verificar de novo." } }); return; }
+  if (!todas && ((await varreduraAtiva()) || rodandoTodas)) { await chrome.storage.local.set({ estado: { status: "erro", mensagem: "A varredura de pré-análises está lendo o Projudi agora e tem prioridade sobre as outras leituras (todas usam a mesma sessão do Projudi). Espere ela terminar, ou cancele no Studio, e clique em Verificar de novo." } }); return; }
   if (rodando || monitorRodando) { if (todas) await chrome.storage.local.set({ estado_varredura: { status: "erro", mensagem: "O monitor está lendo o Projudi agora; tente de novo em instantes." } }); return; }      // o monitor de conclusos está lendo a sessão neste instante
   const { lote_sessao_ts: ocupadaPor } = await chrome.storage.local.get("lote_sessao_ts");
   if (ocupadaPor && Date.now() - ocupadaPor < 120000) {      // um lote de PDFs está trocando de serventia na mesma sessão: os números sairiam misturados

@@ -7,7 +7,7 @@
 - Regras: pedir autorização antes de mexer no monitor/erros e em mudanças grandes; desfazer o que ele não gostar; **não** contornar proteção anti-bot (Planalto/Cloudflare); **não** usar LexNode (usa Grounding do Gemini); vídeos de uso ficam em outra conversa.
 
 ## Repositórios
-1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.6** (próxima: 5.9.7; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
+1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.7** (próxima: 5.9.8; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
 2. **Studio** `fabriciocunhaadv/assessor-judicial-mysql` (React+Vite+TS, Express, MySQL Hostinger, Gemini). Deploy a partir da `main`. Local: `/home/user/assessor-judicial-mysql`.
 
 ## Pontes extensão ↔ Studio
@@ -652,3 +652,9 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 ## Extensão 5.9.6 (04/12/2026) — verificação normal e varredura não rodam juntas; avisa o motivo — EM TESTE, NÃO PUBLICADO
 - Queixa do usuário: depois das últimas versões a verificação do Projudi (Inicie aqui, passo 1) estava demorando muito. O código da verificação normal NÃO mudou (só ganhou parâmetros opcionais), mas a varredura de pré-análises (5.9.4/5.9.5) usa a MESMA sessão do Projudi e troca de serventia: rodando juntas, uma atrapalha a outra (a verificação refaz a leitura até 4 vezes por serventia e demora, ou nem começa e fica "Verificando…" sem fim).
 - `background.js`: `verificar()` normal agora recusa começar enquanto a varredura estiver ativa (ou a leitura "todas" dela rodando) e grava em `estado` a mensagem explicando o motivo e o que fazer. Teste: `tests/e2e_varredura_todas.py`.
+
+## Extensão 5.9.7 (04/12/2026) — a VARREDURA de pré-análises tem PRIORIDADE sobre as outras leituras do Projudi — EM TESTE, NÃO PUBLICADA
+- Pedido do usuário (juiz): "essa varredura sempre tem que sobrepor as demais; quando iniciar, as demais respeitam, para não causar conflito, porque é a principal, onde ele precisa usar os processos". Interpretação adotada: "varredura" = a de pré-análises com recado (Studio). Se ele quis dizer a verificação do "Inicie aqui", inverter.
+- `background.js`: `varreduraAtiva()` (varredura com batida nos últimos 3 min); a verificação normal NÃO começa e grava um aviso claro; `monitor.js` pula o ciclo ("ocupado"); `lote.js` (PDFs) espera a varredura terminar (até ~10 min); varredura travada (sem batida há 10 min) deixa de bloquear. A "Lançar no Projudi" continua podendo tomar a vez da aba (é ação direta do usuário; a varredura pausa/retoma).
+- `varredura.js`: se o monitor/verificação estiver lendo AGORA, espera a vez (até ~2,5 min) em vez de falhar, e depois manda.
+- Testes: `tests/e2e_varredura_todas.py` (monitor espera, verificação avisa, varredura travada não bloqueia). `tests/e2e_lote.py` não termina nem com o arquivo antigo neste ambiente (>10 min; pré-existente, não relacionado).
