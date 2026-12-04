@@ -7,7 +7,7 @@
 - Regras: pedir autorização antes de mexer no monitor/erros e em mudanças grandes; desfazer o que ele não gostar; **não** contornar proteção anti-bot (Planalto/Cloudflare); **não** usar LexNode (usa Grounding do Gemini); vídeos de uso ficam em outra conversa.
 
 ## Repositórios
-1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.3** (próxima: 5.9.4; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
+1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.4** (próxima: 5.9.5; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
 2. **Studio** `fabriciocunhaadv/assessor-judicial-mysql` (React+Vite+TS, Express, MySQL Hostinger, Gemini). Deploy a partir da `main`. Local: `/home/user/assessor-judicial-mysql`.
 
 ## Pontes extensão ↔ Studio
@@ -634,3 +634,11 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 
 ## Extensão 5.9.3 (04/12/2026) — varredura mostra o texto grifado COMPLETO — EM TESTE, NÃO PUBLICADO
 - Pedido do usuário: o trecho grifado aparecia cortado com "…". `destaques-regras.js`: limite padrão de caracteres por trecho de 600 para 20000 (na prática, inteiro).
+
+## Extensão 5.9.4 (04/12/2026) — a varredura de pré-análises lê TODAS as serventias — EM TESTE, NÃO PUBLICADO
+- Pedido do usuário (juiz): a varredura só lia a serventia do login; tem juiz em várias serventias/comarcas e ela precisa ler tudo.
+- Causa: a varredura usava a leitura do monitor, que respeita o filtro de serventias e as "ocultas".
+- `background.js`: `verificar(todas)`; com `todas=true` lê TODAS as serventias da lista do Projudi (sem filtro e sem ocultas) e grava em `estado_varredura` (não mexe no `estado` do painel do monitor, sem selo nem notificação). Mensagem `{acao:"verificar", todas:true}`.
+- `varredura.js`: sempre lê de novo em `estado_varredura` (espera até ~25 min), junta TODAS as pré-análises e guarda `serventiasLidas`, `serventiasTotal`, `serventiasComErro`.
+- Studio: o painel mostra "N de M serventias lidas (…)" e quais não leu (`linhaDasServentias`).
+- Testes: `tests/e2e_varredura_todas.py` (filtro + serventia escondida + estado do monitor intacto), `e2e_varredura_pre.py` (ajustado), `testes/teste_varredura_pre.ts`.

@@ -3,7 +3,7 @@ import { lerMinutaPre } from "./minuta-pre.js";
 import { abrirAbaProjudi, soltarAbaProjudi, pegarTravaDaAba } from "./projudi-aba.js";
 const $ = (id) => document.getElementById(id), V = globalThis.VarreduraRegras, D = globalThis.DestaquesPre;
 const ALVO = "https://projudi.tjgo.jus.br/PreAnalisarConclusao?PaginaAtual=6&tipo=todas";
-const IDADE_MAX_LISTA_MS = 10 * 60_000, MAX_PRE = 300;
+const MAX_PRE = 1000;
 const dorme = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const ler = async (k) => (await chrome.storage.local.get(k))[k];
 let base = { estado: "rodando", ts: Date.now(), total: 0, feitos: 0, atual: "", achados: [], falhas: [], msg: "" };
@@ -16,17 +16,22 @@ const fim = async (extra) => { await salvar({ estado: "concluida", fimEm: Date.n
   base = { ...atual, estado: "rodando", iniciadoEm: Date.now() };
   let liberar = null, ref = null;
   try {
-    // 1) listas atualizadas (se a última leitura é velha, a extensão lê de novo; precisa do Projudi logado)
-    let estado = await ler("estado");
-    if (!(estado?.status === "ok" && Date.now() - (estado.quando || 0) < IDADE_MAX_LISTA_MS)) {
-      await salvar({ msg: "Lendo as listas de pré-análises das serventias no Projudi…" });
-      chrome.runtime.sendMessage({ acao: "verificar" }).catch(() => {});
-      for (let k = 0; k < 240; k++) { await dorme(1000); estado = await ler("estado"); if (estado?.status === "ok" && Date.now() - (estado.quando || 0) < 60_000) break; if (estado?.status === "deslogado" || estado?.status === "erro") break; await salvar({}); }
+    // 1) listas atualizadas de TODAS as serventias do juiz (sem o filtro e sem as "ocultas" do monitor): sempre lê de novo, em estado_varredura (o painel do monitor não muda)
+    await chrome.storage.local.set({ estado_varredura: { status: "verificando" } });
+    await salvar({ msg: "Lendo as listas de pré-análises de TODAS as suas serventias no Projudi…" });
+    chrome.runtime.sendMessage({ acao: "verificar", todas: true }).catch(() => {});
+    let estado = null;
+    for (let k = 0; k < 1500; k++) {      // até ~25 min: cada serventia leva alguns segundos e há juízes em várias comarcas
+      await dorme(1000); estado = await ler("estado_varredura");
+      if (estado?.status && estado.status !== "verificando") break;
+      if (k % 5 === 0) await salvar({ msg: "Lendo as listas de pré-análises de TODAS as suas serventias no Projudi…" });
+      if (await ler("varredura_pre_cancelar")) return await fim({ estado: "cancelada", msg: "Varredura cancelada." });
     }
     if (estado?.status === "deslogado") return await fim({ estado: "erro", erro: "O Projudi não está logado: entre no Projudi e tente de novo.", msg: "✖ Projudi deslogado." });
     if (estado?.status !== "ok") return await fim({ estado: "erro", erro: estado?.mensagem || "Não consegui ler as listas do Projudi agora.", msg: "✖ Não consegui ler as listas." });
-    const ocultas = (await chrome.storage.sync.get({ ocultas: {} })).ocultas || {};
-    const itens = V.itensDaVarredura(estado, ocultas, MAX_PRE);
+    const servidas = (estado.serventias || []).map((x) => ({ nome: x.serventia, perfil: x.perfil, pre: (x.processos?.preAnalisadas || []).length, erro: x.erro || "" }));
+    await salvar({ serventiasLidas: servidas.filter((x) => !x.erro).length, serventiasComErro: servidas.filter((x) => x.erro).map((x) => ({ nome: x.nome, erro: String(x.erro).slice(0, 160) })), serventiasTotal: servidas.length });
+    const itens = V.itensDaVarredura(estado, {}, MAX_PRE);      // sem ocultas: o juiz pediu TUDO
     if (!itens.length) return await fim({ total: 0, msg: "✔ Nenhuma pré-análise nas serventias." });
     await salvar({ total: itens.length, msg: `Lendo ${itens.length} pré-análise(s)…` });
     // 2) uma aba do Projudi, emprestada durante toda a varredura (uma por vez; a ação "Lançar" tem prioridade e toma a vez, se precisar)

@@ -74,24 +74,25 @@ function mesmaServentia(tela, lista) {
 
 const ocioso = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-async function verificar() {
-  if (rodando || monitorRodando) return;      // o monitor de conclusos está lendo a sessão neste instante
+async function verificar(todas = false) {      // todas=true (varredura do juiz): lê TODAS as serventias, sem filtro nem "ocultas", e guarda em estado_varredura (não mexe no painel do monitor)
+  const KEY = todas ? "estado_varredura" : "estado";
+  if (rodando || monitorRodando) { if (todas) await chrome.storage.local.set({ estado_varredura: { status: "erro", mensagem: "O monitor está lendo o Projudi agora; tente de novo em instantes." } }); return; }      // o monitor de conclusos está lendo a sessão neste instante
   const { lote_sessao_ts: ocupadaPor } = await chrome.storage.local.get("lote_sessao_ts");
   if (ocupadaPor && Date.now() - ocupadaPor < 120000) {      // um lote de PDFs está trocando de serventia na mesma sessão: os números sairiam misturados
-    await chrome.storage.local.set({ estado: { status: "erro", mensagem: "Há um download de PDFs (lote) em andamento: ele troca de serventia na sessão do Projudi. Aguarde terminar e clique em Verificar agora." } });
+    await chrome.storage.local.set({ [KEY]: { status: "erro", mensagem: "Há um download de PDFs (lote) em andamento: ele troca de serventia na sessão do Projudi. Aguarde terminar e clique em Verificar agora." } });
     return;
   }
   rodando = true;
-  await chrome.storage.local.set({ estado: { status: "verificando" } });
+  await chrome.storage.local.set({ [KEY]: { status: "verificando" } });
   try {
     const cfg = await getCfg();
     await garantirOffscreen();
     const lista = await ler("lista", await baixar(LISTA));
-    if (!lista.logado) return await terminar({ status: "deslogado" }, cfg);
+    if (!lista.logado) return await terminar({ status: "deslogado" }, cfg, KEY);
 
     const filtros = cfg.filtro.split(";").map((f) => semAcento(f)).filter(Boolean);
     const oc = await getOcultas();      // serventias/cargos que o usuário escondeu no painel: nem são lidos
-    const alvos = lista.itens.filter((i) =>
+    const alvos = todas ? lista.itens.slice() : lista.itens.filter((i) =>
       (!filtros.length || filtros.some((f) => semAcento(i.serventia).includes(f))) && !oc.servs.includes(i.serventia) && !oc.cargos.includes(i.perfil));
     const falhas = (await chrome.storage.local.get({ falhas: {} })).falhas;
 
@@ -143,9 +144,9 @@ async function verificar() {
       await ocioso(1500); // ritmo humano
     }
     await chrome.storage.local.set({ falhas });
-    await terminar({ status: "ok", quando: Date.now(), serventias }, cfg);
+    await terminar({ status: "ok", quando: Date.now(), serventias }, cfg, KEY);
   } catch (e) {
-    await chrome.storage.local.set({ estado: { status: "erro", mensagem: String(e.message || e) } });
+    await chrome.storage.local.set({ [KEY]: { status: "erro", mensagem: String(e.message || e) } });
   } finally {
     rodando = false;
   }
@@ -158,7 +159,8 @@ function semAcento(s) {
 
 const chave = (s, l) => `${s.serventia}|${s.perfil}|${l.tipo}`;
 
-async function terminar(estado, cfg) {
+async function terminar(estado, cfg, chaveEstado = "estado") {
+  if (chaveEstado !== "estado") { await chrome.storage.local.set({ [chaveEstado]: estado }); return; }      // leitura da varredura: sem selo, sem notificação, sem mexer no estado do monitor
   const { estado: anterior } = await chrome.storage.local.get("estado");
   await chrome.storage.local.set({ estado });
   if (estado.status !== "ok") {
@@ -379,7 +381,7 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       .then(() => responder({ ok: true }), (e) => responder({ erro: String(e.message || e) }));
     return true;
   }
-  if (m?.acao === "verificar") verificar();
+  if (m?.acao === "verificar") verificar(!!m.todas);
   if (m?.acao === "capturar") { capturarAba(m.tabId).then(responder, (e) => responder({ erro: String(e.message || e) })); return true; }
 });
 

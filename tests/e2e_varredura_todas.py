@@ -1,0 +1,77 @@
+"""Varredura do JUIZ lê TODAS as serventias: mesmo com filtro de serventia e com serventia escondida (ocultas), a leitura "todas" traz todas, e o estado do monitor não muda.
+Projudi simulado (páginas no formato real, em tests/fixtures). Uso: python tests/e2e_varredura_todas.py"""
+import glob, http.server, json, os, shutil, tempfile, threading, time
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+RAIZ = Path(__file__).parent.parent / "extensao"
+FIX = Path(__file__).parent / "fixtures"
+fx = lambda n: (FIX / n).read_text(encoding="utf-8")
+MOLDURA = '<html><body data-usuario-id="1"><iframe name="userMainFrame" src="Usuario?PaginaAtual=-10"></iframe></body></html>'
+# Pré-análises: a lista só aparece depois de "Consultar" (testa o envio automático do formulário)
+FORM_PRE = '<html><body><form method="post" action="PreAnalisarConclusao"><input name="PaginaAtual" value="6"><input name="tipo" value="todas"><input type="submit" name="b" value="Consultar"></form></body></html>'
+chamadas = []
+
+
+class H(http.server.BaseHTTPRequestHandler):
+    def _r(s, html):
+        s.send_response(200); s.send_header("Content-Type", "text/html; charset=ISO-8859-1"); s.end_headers()
+        s.wfile.write(html.encode("latin-1", "replace"))
+
+    def do_GET(s):
+        chamadas.append("GET " + s.path)
+        p = s.path
+        if "Usuario?PaginaAtual=9" in p: s._r(fx("lista_serventias.html"))
+        elif "PaginaAtual=-10" in p: s._r(fx("inicio.html"))
+        elif p.startswith("/processo"): s._r('<html><body><script>var x=1</script><h1>Capa</h1><iframe src="/movs"></iframe></body></html>')
+        elif p.startswith("/movs"): s._r('<html><body><table><tr><td><input type="checkbox" name="arq" value="77" checked></td><td>Mov. 1</td></tr><tr><td><input type="checkbox" name="arq" value="78"></td><td>Mov. 2</td></tr></table></body></html>')
+        elif "PreAnalisarConclusao?PaginaAtual=2" in p: s._r(fx("nao_analisadas.html"))
+        elif "PreAnalisarConclusao?PaginaAtual=6" in p: s._r(FORM_PRE)
+        elif "PreAnalisarConclusao?PaginaAtual=7" in p: s._r(fx("pre_multiplas.html"))
+        else: s._r(MOLDURA)
+
+    def do_POST(s):
+        corpo = s.rfile.read(int(s.headers.get("Content-Length", 0))).decode()
+        chamadas.append("POST " + s.path + " " + corpo)
+        s._r(fx("pre_analisadas.html"))
+
+    def log_message(*a): pass
+
+
+def main():
+    tmp = Path(tempfile.mkdtemp()); ext = tmp / "ext"
+    shutil.copytree(RAIZ, ext)
+    for f, a, b in [("background.js", "https://projudi.tjgo.jus.br/", "http://localhost:8766/"), ("manifest.json", "https://*.tjgo.jus.br/*", "http://localhost:8766/*")]:
+        (ext / f).write_text((ext / f).read_text().replace(a, b))
+    srv = http.server.HTTPServer(("localhost", 8766), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    exe = os.environ.get("CHROMIUM_PATH") or glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")[0]
+    falhas = []
+    def ok(c, m):
+        print(("ok: " if c else "FALHOU: ") + m); (c or falhas.append(m))
+    with sync_playwright() as p:
+        ctx = p.chromium.launch_persistent_context(str(tmp / "perfil"), executable_path=exe, headless=False, args=["--headless=new", "--no-sandbox", f"--disable-extensions-except={ext}", f"--load-extension={ext}"])
+        sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker"); time.sleep(3)
+        sw.evaluate("chrome.storage.sync.set({ filtro: 'Montes Claros', filtroPadraoLimpo: true })")
+        def rodar(js, chave):
+            sw.evaluate(js)
+            for _ in range(60):
+                e = sw.evaluate("(k) => chrome.storage.local.get(k)", chave).get(chave)
+                if e and e["status"] in ("ok", "erro", "deslogado"): return e
+                time.sleep(1)
+        nomes = lambda e: [x["serventia"] for x in e["serventias"]]
+        mon = rodar("verificar()", "estado")
+        ok(mon and mon["status"] == "ok" and len(mon["serventias"]) == 1, f"monitor normal continua respeitando o filtro: {nomes(mon) if mon else mon}")
+        tela = [x["serventia"] for x in mon["serventias"]][0]
+        # esconde a única serventia do filtro e pede a leitura TODAS
+        sw.evaluate("(n) => chrome.storage.sync.set({ ocultas: { servs: [n], cargos: [] } })", tela)
+        todas = rodar("verificar(true)", "estado_varredura")
+        ok(todas and todas["status"] == "ok" and len(todas["serventias"]) >= 2, f"leitura 'todas' traz todas as serventias, sem filtro e sem ocultas: {nomes(todas) if todas else todas}")
+        ok(tela in nomes(todas) and any("Anápolis" in n or "Anapolis" in n for n in nomes(todas)), "inclui a serventia escondida e a que o filtro tirava")
+        mon2 = sw.evaluate("chrome.storage.local.get('estado')")["estado"]
+        ok(mon2 == mon, "o estado do monitor (e o painel dele) não foi mexido pela leitura 'todas'")
+        ctx.close()
+    print("FALHAS:", falhas); raise SystemExit(1 if falhas else 0)
+
+
+if __name__ == "__main__":
+    main()
