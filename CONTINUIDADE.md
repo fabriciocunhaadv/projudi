@@ -7,7 +7,7 @@
 - Regras: pedir autorização antes de mexer no monitor/erros e em mudanças grandes; desfazer o que ele não gostar; **não** contornar proteção anti-bot (Planalto/Cloudflare); **não** usar LexNode (usa Grounding do Gemini); vídeos de uso ficam em outra conversa.
 
 ## Repositórios
-1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.1** (próxima: 5.9.2; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
+1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.2** (próxima: 5.9.3; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
 2. **Studio** `fabriciocunhaadv/assessor-judicial-mysql` (React+Vite+TS, Express, MySQL Hostinger, Gemini). Deploy a partir da `main`. Local: `/home/user/assessor-judicial-mysql`.
 
 ## Pontes extensão ↔ Studio
@@ -625,3 +625,9 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 - Studio: `src/utils/varreduraPre.ts`, `src/components/VarreduraPreModal.tsx` (evento `varredura:abrir`; só juiz = `isJudge || papelLupa==="magistrado"`), item "Pré-análises com recado" no `Sidebar`/menu mobile do `Header` e atalho na tela do cérebro (só juiz); o cérebro mostra a varredura em andamento e registra o fim.
 - Testes: `tests/destaques_varredura.test.js`, `tests/e2e_varredura_pre.py` (Projudi simulado, extensão carregada), `tests/e2e_varredura_ponte.py`; Studio: `testes/teste_varredura_pre.ts`, `testes/gigantes/teste_varredura_pre_ui.py`.
 - NÃO verificado no Projudi real: o formato exato do HTML do grifo (cobri `background-color` inline, que é o que o CKEditor do Projudi grava na orientação da Lupa). Se a primeira varredura real não achar um grifo que existe, pedir ao usuário o HTML dessa pré-análise e ajustar `destaques-regras.js`.
+
+## Extensão 5.9.2 (04/12/2026) — Lançar no Projudi NÃO copia mais os ícones — EM TESTE, NÃO PUBLICADO
+- Pedido do usuário: ao lançar a minuta, estavam indo junto os ícones decorativos da tela (§ dos artigos, ícones de fonte, botões etc.).
+- `studio-base.js`: constante `DECOR` (seletores dos elementos decorativos) removida na extração do corpo da minuta (`linhasDoBloco` no caminho de texto e guarda em `limpo()` no caminho HTML).
+- Teste: `tests/e2e_lancar_corpo_da_minuta.py` (ícones "§", "▤", janelinha, botão etc.; passa).
+- Lado Studio (branch `claude/abertura-studio`): tirado o botão flutuante "Injetar no Caderno de Teses"; colar da minuta (Word) mantém negrito/itálico/citação/listas; botão "Citação" na barra de edição.

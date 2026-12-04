@@ -278,10 +278,18 @@
   // Se a estrutura da tela mudar, usa o botão "Copiar" do app.
   // Minuta de TERCEIROS (Agaia, ChatGPT…): o texto vem do bloco da minuta (".minuta-terceiro"), sem o aviso "Formatação original de … preservada", sem os botões e sem os enfeites
   // da tela (ícones de artigo "§" e o texto "correto" ao lado dos riscados da linguagem). Pode estar parado ou aberto para edição.
+  // O que é só enfeite/ajuda na tela e NUNCA vai para o Projudi: ícones de artigo (§) e de fonte dos autos (▤, !), janelinhas, botões, imagens e a sugestão ao lado da linguagem pessoalizada.
+  const DECOR = '[data-testid^="icone-"], [data-testid=ling-correto], [data-nao-copiar], .art-ico, [role=tooltip], [role=button], button, svg, img, script, style';
   function terceiroLimpo(el) {
     const c = el.cloneNode(true);
-    c.querySelectorAll("[data-testid=ling-correto], .art-ico, [role=tooltip], button, script, style").forEach((x) => x.remove());
+    c.querySelectorAll(DECOR).forEach((x) => x.remove());
     return c;
+  }
+  function linhasDoBloco(md) {
+    const c = md.cloneNode(true); c.querySelectorAll(DECOR).forEach((x) => x.remove());
+    c.style.cssText = "position:fixed;left:-99999px;top:0;width:800px;white-space:normal"; document.body.appendChild(c);
+    const out = []; for (const f of c.children) for (const l of (f.innerText || f.textContent || "").split(/\n+/)) { const t = l.replace(/\s+/g, " ").trim(); if (t) out.push(t); }
+    c.remove(); return out;
   }
   function textoDoTerceiro(el) {
     const c = terceiroLimpo(el); c.style.cssText = "position:fixed;left:-99999px;top:0;width:800px;white-space:normal"; document.body.appendChild(c);
@@ -315,7 +323,7 @@
     if (secoes.length) {
       for (const { h, md } of secoes) {
         if (h) linhas.push(texto(h));
-        [...md.children].forEach((c) => { for (const l of (c.innerText || c.textContent || "").split(/\n+/)) { const t = l.replace(/\s+/g, " ").trim(); if (t) linhas.push(t); } });
+        linhas.push(...linhasDoBloco(md));
       }
       return linhas.join("\n");
     }
@@ -343,6 +351,7 @@
         return pre ? esc(no.nodeValue).replace(/\n/g, "<br>") : esc(no.nodeValue);
       }
       if (no.nodeType !== 1) return "";
+      if (no.matches && no.matches(DECOR)) return "";
       const t = no.tagName.toLowerCase(); let h = [...no.childNodes].map(limpo).join("");
       if (t === "br") return "<br>";
       if (/^(p|blockquote|h[1-6]|li|ul|ol)$/.test(t)) return `<${t}>${h}</${t}>`;
