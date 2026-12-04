@@ -12,10 +12,14 @@ with sync_playwright() as p:
     assert "varredura-pre" in pg.evaluate("document.documentElement.dataset.assessorExtensaoRecursos").split(","), "a extensão anuncia o recurso varredura-pre"
     for fase in ["iniciar", "estado", "cancelar"]:
         pg.evaluate(f"postMessage({{__projudi:'varredura-pre', fase:'{fase}', reqId:'r-{fase}'}}, location.origin)")
+    pg.evaluate("postMessage({__projudi:'varredura-pre', fase:'listar', reqId:'r-listar'}, location.origin)")      # passo 1: só a lista das serventias
+    pg.evaluate("postMessage({__projudi:'varredura-pre', fase:'iniciar', reqId:'r-sel', selecao:['Vara A - GO|Juiz','Vara B - GO|Juiz', 7, null]}, location.origin)")      # só nas escolhidas (itens que não são texto são descartados)
     pg.evaluate("postMessage({__projudi:'varredura-pre', fase:'apagar-tudo', reqId:'r-x'}, location.origin)")      # fase desconhecida: ignora
     pg.wait_for_timeout(300)
     acoes = pg.evaluate("window.__msgs.map(m=>m.acao)"); print(acoes)
-    assert acoes == ["varredura-pre-iniciar", "varredura-pre-estado", "varredura-pre-cancelar"], acoes
+    assert acoes == ["varredura-pre-iniciar", "varredura-pre-estado", "varredura-pre-cancelar", "varredura-pre-serventias", "varredura-pre-iniciar"], acoes
+    sel = pg.evaluate("window.__msgs[4].selecao"); assert sel == ["Vara A - GO|Juiz", "Vara B - GO|Juiz"], sel
+    assert "varredura-pre-escolha" in pg.evaluate("document.documentElement.dataset.assessorExtensaoRecursos").split(","), "anuncia o recurso da escolha de serventias"
     resp = {x["reqId"]: x for x in pg.evaluate("window.__resp")}
     assert resp["r-iniciar"]["ok"] and resp["r-estado"]["varredura"]["achados"][0]["trechos"][0]["texto"] == "Fabricio, não entendi" and "r-x" not in resp
     # Abrir para refazer: usa a ponte do Refazer com soAbrir e SEM texto

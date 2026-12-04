@@ -7,7 +7,7 @@
 - Regras: pedir autorização antes de mexer no monitor/erros e em mudanças grandes; desfazer o que ele não gostar; **não** contornar proteção anti-bot (Planalto/Cloudflare); **não** usar LexNode (usa Grounding do Gemini); vídeos de uso ficam em outra conversa.
 
 ## Repositórios
-1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.4** (próxima: 5.9.5; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
+1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.5** (próxima: 5.9.6; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
 2. **Studio** `fabriciocunhaadv/assessor-judicial-mysql` (React+Vite+TS, Express, MySQL Hostinger, Gemini). Deploy a partir da `main`. Local: `/home/user/assessor-judicial-mysql`.
 
 ## Pontes extensão ↔ Studio
@@ -642,3 +642,9 @@ O usuário testou o painel do SEEU no ambiente real (lista, exportação e envio
 - `varredura.js`: sempre lê de novo em `estado_varredura` (espera até ~25 min), junta TODAS as pré-análises e guarda `serventiasLidas`, `serventiasTotal`, `serventiasComErro`.
 - Studio: o painel mostra "N de M serventias lidas (…)" e quais não leu (`linhaDasServentias`).
 - Testes: `tests/e2e_varredura_todas.py` (filtro + serventia escondida + estado do monitor intacto), `e2e_varredura_pre.py` (ajustado), `testes/teste_varredura_pre.ts`.
+
+## Extensão 5.9.5 (04/12/2026) — varredura: o juiz ESCOLHE as serventias (marcar/ocultar) — PUBLICADA com o Studio
+- Pedido do usuário: tem serventia em que o juiz não trabalha mais ou que ele não quer olhar. Fluxo: Verificar lista PRIMEIRO todas as serventias; o juiz marca onde rodar e pode ocultar; roda só nas marcadas.
+- `background.js`: ação `varredura-pre-serventias` (passo 1: só a lista de serventias do Projudi, sem abrir pré-análise; chave `serventia|perfil`); `varredura-pre-iniciar` guarda `selecao`; `verificar(todas, selecao)` lê só as escolhidas. `varredura.js` repassa a seleção. `studio-base.js`: fase `listar` da ponte `varredura-pre`, `selecao` no `iniciar`, recurso `varredura-pre-escolha`.
+- Ocultas e desmarcadas ficam no Studio (localStorage `assessor_varredura_serventias_<uid>`), separadas das "ocultas" do monitor. Extensão antiga (sem o recurso) roda em todas, como antes.
+- Testes: `tests/e2e_varredura_ponte.py`, `e2e_varredura_todas.py` (lista + só a escolhida), `e2e_varredura_pre.py`.

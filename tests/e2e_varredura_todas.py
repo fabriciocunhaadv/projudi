@@ -67,6 +67,13 @@ def main():
         todas = rodar("verificar(true)", "estado_varredura")
         ok(todas and todas["status"] == "ok" and len(todas["serventias"]) >= 2, f"leitura 'todas' traz todas as serventias, sem filtro e sem ocultas: {nomes(todas) if todas else todas}")
         ok(tela in nomes(todas) and any("Anápolis" in n or "Anapolis" in n for n in nomes(todas)), "inclui a serventia escondida e a que o filtro tirava")
+        # escolha: só as serventias marcadas são lidas (chave "serventia|perfil"); a lista do passo 1 traz todas
+        pgx = ctx.new_page(); pgx.goto(f"chrome-extension://{sw.url.split('/')[2]}/popup.html")      # o service worker não recebe a própria mensagem: pede de uma página da extensão
+        lst = pgx.evaluate("() => new Promise((ok) => chrome.runtime.sendMessage({ acao: 'varredura-pre-serventias' }, ok))")
+        ok(lst and lst.get("ok") and len(lst["serventias"]) >= 2 and all(x["chave"] == f"{x['serventia']}|{x['perfil']}" for x in lst["serventias"]), f"passo 1: lista todas as serventias, sem ler pré-análises: {[x['chave'] for x in lst['serventias']] if lst else lst}")
+        uma = lst["serventias"][1]["chave"]
+        so1 = rodar("verificar(true, %s)" % json.dumps([uma]), "estado_varredura")
+        ok(so1 and so1["status"] == "ok" and [f"{x['serventia']}|{x['perfil']}" for x in so1["serventias"]] == [uma], f"rodar só na serventia escolhida: {nomes(so1) if so1 else so1}")
         mon2 = sw.evaluate("chrome.storage.local.get('estado')")["estado"]
         ok(mon2 == mon, "o estado do monitor (e o painel dele) não foi mexido pela leitura 'todas'")
         ctx.close()

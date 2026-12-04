@@ -3,7 +3,7 @@
 (() => {
   if (window.__projudiStudioBase) return;
   window.__projudiStudioBase = true;
-  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoRecursos = "pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,sentenca-video-web,varredura-pre"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
+  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoRecursos = "pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,sentenca-video-web,varredura-pre,varredura-pre-escolha"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
   // Perfil de quem está logado no Studio (o app publica em data-assessor-perfil): guardado para a página "Inicie aqui" mostrar a Lupa do Magistrado só para magistrado.
   // Só grava quando o app informa um perfil (não apaga ao sair da conta nem enquanto a página ainda carrega).
   try {
@@ -1005,9 +1005,9 @@
   // ----- Varredura de pré-análises com recado grifado (JUIZ, só quando clica "Verificar" no Studio): o app pede iniciar / estado / cancelar; a página varredura.html faz o trabalho e o andamento fica no storage. -----
   addEventListener("message", (ev) => {
     const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "varredura-pre" || typeof d.reqId !== "string") return;
-    const acao = { iniciar: "varredura-pre-iniciar", estado: "varredura-pre-estado", cancelar: "varredura-pre-cancelar" }[d.fase]; if (!acao) return;
+    const acao = { iniciar: "varredura-pre-iniciar", estado: "varredura-pre-estado", cancelar: "varredura-pre-cancelar", listar: "varredura-pre-serventias" }[d.fase]; if (!acao) return;
     const resp = (o) => window.postMessage({ __projudiResp: "varredura-pre", reqId: d.reqId, ...o }, window.location.origin);
-    try { chrome.runtime.sendMessage({ acao }, (r) => { if (chrome.runtime.lastError) return resp({ ok: false, erro: String(chrome.runtime.lastError.message || "a extensão não respondeu") }); resp(r || { ok: false, erro: "a extensão não respondeu" }); }); }
+    try { const selecao = Array.isArray(d.selecao) ? d.selecao.filter((x) => typeof x === "string").slice(0, 300) : undefined; chrome.runtime.sendMessage({ acao, selecao }, (r) => { if (chrome.runtime.lastError) return resp({ ok: false, erro: String(chrome.runtime.lastError.message || "a extensão não respondeu") }); resp(r || { ok: false, erro: "a extensão não respondeu" }); }); }
     catch (e) { resp({ ok: false, erro: String(e?.message || e) }); }
   });
 

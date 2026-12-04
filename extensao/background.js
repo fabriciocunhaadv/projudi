@@ -74,7 +74,7 @@ function mesmaServentia(tela, lista) {
 
 const ocioso = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-async function verificar(todas = false) {      // todas=true (varredura do juiz): lê TODAS as serventias, sem filtro nem "ocultas", e guarda em estado_varredura (não mexe no painel do monitor)
+async function verificar(todas = false, selecao = null) {      // todas=true (varredura do juiz): lê TODAS as serventias, sem filtro nem "ocultas", e guarda em estado_varredura (não mexe no painel do monitor)
   const KEY = todas ? "estado_varredura" : "estado";
   if (rodando || monitorRodando) { if (todas) await chrome.storage.local.set({ estado_varredura: { status: "erro", mensagem: "O monitor está lendo o Projudi agora; tente de novo em instantes." } }); return; }      // o monitor de conclusos está lendo a sessão neste instante
   const { lote_sessao_ts: ocupadaPor } = await chrome.storage.local.get("lote_sessao_ts");
@@ -92,7 +92,7 @@ async function verificar(todas = false) {      // todas=true (varredura do juiz)
 
     const filtros = cfg.filtro.split(";").map((f) => semAcento(f)).filter(Boolean);
     const oc = await getOcultas();      // serventias/cargos que o usuário escondeu no painel: nem são lidos
-    const alvos = todas ? lista.itens.slice() : lista.itens.filter((i) =>
+    const alvos = todas ? lista.itens.filter((i) => !Array.isArray(selecao) || selecao.includes(`${i.serventia}|${i.perfil}`)) : lista.itens.filter((i) =>
       (!filtros.length || filtros.some((f) => semAcento(i.serventia).includes(f))) && !oc.servs.includes(i.serventia) && !oc.cargos.includes(i.perfil));
     const falhas = (await chrome.storage.local.get({ falhas: {} })).falhas;
 
@@ -297,9 +297,20 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
     (async () => {
       const { varredura_pre: v } = await chrome.storage.local.get("varredura_pre");
       if (v && (v.estado === "rodando" || v.estado === "iniciando") && Date.now() - (v.batida || v.ts || 0) < 3 * 60_000) return { ok: true, jaRodando: true };
-      await chrome.storage.local.set({ varredura_pre: { estado: "iniciando", ts: Date.now(), batida: Date.now(), total: 0, feitos: 0, atual: "", achados: [], falhas: [], msg: "preparando…" }, varredura_pre_cancelar: false });
+      await chrome.storage.local.set({ varredura_pre: { estado: "iniciando", ts: Date.now(), batida: Date.now(), total: 0, feitos: 0, atual: "", achados: [], falhas: [], msg: "preparando…", selecao: Array.isArray(m.selecao) ? m.selecao.filter((x) => typeof x === "string").slice(0, 300) : null }, varredura_pre_cancelar: false });
       const aba = await chrome.tabs.create({ url: chrome.runtime.getURL("varredura.html"), active: false }); chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {});
       return { ok: true };
+    })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));
+    return true;
+  }
+  if (m?.acao === "varredura-pre-serventias") {      // passo 1 da varredura: SÓ a lista das serventias do juiz (nomes), sem abrir nenhuma pré-análise; o juiz escolhe onde rodar
+    (async () => {
+      await garantirOffscreen();
+      const lista = await ler("lista", await baixar(LISTA));
+      if (!lista?.logado) return { ok: false, deslogado: true, erro: "O Projudi não está logado: entre no Projudi e tente de novo." };
+      const vistos = new Set(), serventias = [];
+      for (const i of lista.itens || []) { const chave = `${i.serventia}|${i.perfil}`; if (vistos.has(chave)) continue; vistos.add(chave); serventias.push({ chave, serventia: i.serventia, perfil: i.perfil }); }
+      return { ok: true, serventias };
     })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));
     return true;
   }
@@ -381,7 +392,7 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       .then(() => responder({ ok: true }), (e) => responder({ erro: String(e.message || e) }));
     return true;
   }
-  if (m?.acao === "verificar") verificar(!!m.todas);
+  if (m?.acao === "verificar") verificar(!!m.todas, Array.isArray(m.selecao) ? m.selecao : null);
   if (m?.acao === "capturar") { capturarAba(m.tabId).then(responder, (e) => responder({ erro: String(e.message || e) })); return true; }
 });
 

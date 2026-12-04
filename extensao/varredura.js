@@ -18,8 +18,8 @@ const fim = async (extra) => { await salvar({ estado: "concluida", fimEm: Date.n
   try {
     // 1) listas atualizadas de TODAS as serventias do juiz (sem o filtro e sem as "ocultas" do monitor): sempre lê de novo, em estado_varredura (o painel do monitor não muda)
     await chrome.storage.local.set({ estado_varredura: { status: "verificando" } });
-    await salvar({ msg: "Lendo as listas de pré-análises de TODAS as suas serventias no Projudi…" });
-    chrome.runtime.sendMessage({ acao: "verificar", todas: true }).catch(() => {});
+    await salvar({ msg: Array.isArray(atual.selecao) ? `Lendo as listas das ${atual.selecao.length} serventia(s) escolhida(s)…` : "Lendo as listas de pré-análises de TODAS as suas serventias no Projudi…" });
+    chrome.runtime.sendMessage({ acao: "verificar", todas: true, selecao: Array.isArray(atual.selecao) ? atual.selecao : undefined }).catch(() => {});
     let estado = null;
     for (let k = 0; k < 1500; k++) {      // até ~25 min: cada serventia leva alguns segundos e há juízes em várias comarcas
       await dorme(1000); estado = await ler("estado_varredura");

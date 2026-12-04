@@ -25,7 +25,7 @@ m = ext / "manifest.json"; m.write_text(m.read_text().replace("https://*.tjgo.ju
 for f in ["minuta-pre.js", "projudi-aba.js", "varredura.js"]:
     j = ext / f; j.write_text(j.read_text().replace("https://projudi.tjgo.jus.br/*", "http://localhost/*").replace("https://projudi.tjgo.jus.br/", "http://localhost:8785/"))
 # a leitura de "todas as serventias" (background) é testada em e2e_varredura_todas.py; aqui ela entrega a lista de mentira que o teste guardou em "estado"
-v = ext / "varredura.js"; v.write_text(v.read_text().replace('chrome.runtime.sendMessage({ acao: "verificar", todas: true }).catch(() => {});', 'chrome.storage.local.get("estado").then(({ estado }) => chrome.storage.local.set({ estado_varredura: estado }));'))
+v = ext / "varredura.js"; v.write_text(v.read_text().replace('chrome.runtime.sendMessage({ acao: "verificar", todas: true, selecao: Array.isArray(atual.selecao) ? atual.selecao : undefined }).catch(() => {});', 'chrome.storage.local.get("estado").then(({ estado }) => chrome.storage.local.set({ estado_varredura: estado }));'))
 srv = http.server.ThreadingHTTPServer(("localhost", 8785), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 exe = os.environ.get("CHROMIUM_PATH") or glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")[0]
 falhas = []
