@@ -285,11 +285,24 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
   }
   if (m?.acao === "devolver-refazer") {       // botão “Enviar ao Projudi (Refazer)” da Lupa: a página devolver.html abre a pré-análise, clica em Refazer e escreve a orientação em destaque
     const id = String(Date.now()), sv = typeof m.serventiaUrl === "string" && /^https:\/\/projudi\.tjgo\.jus\.br\//.test(m.serventiaUrl) ? m.serventiaUrl : "";
-    chrome.storage.local.set({ ["devolver_" + id]: { processo: String(m.processo || "").slice(0, 40), html: String(m.html || "").slice(0, 20000), serventiaUrl: sv, reqId: String(m.reqId || ""), abaStudio: s.tab ? s.tab.id : null, ts: Date.now() } })
+    chrome.storage.local.set({ ["devolver_" + id]: { processo: String(m.processo || "").slice(0, 40), html: String(m.html || "").slice(0, 20000), soAbrir: !!m.soAbrir, serventiaUrl: sv, reqId: String(m.reqId || ""), abaStudio: s.tab ? s.tab.id : null, ts: Date.now() } })
       .then(() => chrome.tabs.create({ url: chrome.runtime.getURL("devolver.html?id=" + id), active: false }))
       .then((aba) => { chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {}); responder({ ok: true }); }, (e) => responder({ ok: false, erro: String(e.message || e) }));
     return true;
   }
+  // Varredura de pré-análises com recado grifado (só quando o JUIZ pede no Studio): a página varredura.html faz o trabalho; o andamento fica em chrome.storage.local.varredura_pre
+  if (m?.acao === "varredura-pre-iniciar") {
+    (async () => {
+      const { varredura_pre: v } = await chrome.storage.local.get("varredura_pre");
+      if (v && (v.estado === "rodando" || v.estado === "iniciando") && Date.now() - (v.batida || v.ts || 0) < 3 * 60_000) return { ok: true, jaRodando: true };
+      await chrome.storage.local.set({ varredura_pre: { estado: "iniciando", ts: Date.now(), batida: Date.now(), total: 0, feitos: 0, atual: "", achados: [], falhas: [], msg: "preparando…" }, varredura_pre_cancelar: false });
+      const aba = await chrome.tabs.create({ url: chrome.runtime.getURL("varredura.html"), active: false }); chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {});
+      return { ok: true };
+    })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));
+    return true;
+  }
+  if (m?.acao === "varredura-pre-estado") { chrome.storage.local.get("varredura_pre").then(({ varredura_pre: v }) => responder({ ok: true, varredura: v || null }), (e) => responder({ ok: false, erro: String(e.message || e) })); return true; }
+  if (m?.acao === "varredura-pre-cancelar") { chrome.storage.local.set({ varredura_pre_cancelar: true }).then(() => responder({ ok: true }), () => responder({ ok: false })); return true; }
   if (m?.acao === "refazer-parcial") {       // botão “Refazer só com alguns eventos” da minuta do Studio: a página refazer.html abre o Projudi (serventia, processo, janela Gerar PDF)
     const id = String(Date.now()), sv = typeof m.serventiaUrl === "string" && /^https:\/\/projudi\.tjgo\.jus\.br\//.test(m.serventiaUrl) ? m.serventiaUrl : "";
     chrome.storage.local.set({ ["refazer_" + id]: { processo: String(m.processo || ""), de: String(m.de || ""), prompt: String(m.prompt || ""), serventiaUrl: sv, reqId: String(m.reqId || ""), abaStudio: s.tab ? s.tab.id : null, ts: Date.now() } })

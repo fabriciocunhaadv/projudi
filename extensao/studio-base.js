@@ -3,7 +3,7 @@
 (() => {
   if (window.__projudiStudioBase) return;
   window.__projudiStudioBase = true;
-  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoRecursos = "pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,sentenca-video-web"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
+  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoRecursos = "pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,sentenca-video-web,varredura-pre"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
   // Perfil de quem está logado no Studio (o app publica em data-assessor-perfil): guardado para a página "Inicie aqui" mostrar a Lupa do Magistrado só para magistrado.
   // Só grava quando o app informa um perfil (não apaga ao sair da conta nem enquanto a página ainda carrega).
   try {
@@ -987,10 +987,19 @@
     try {
       let sv = typeof d.serventiaUrl === "string" && /^https:\/\/projudi\.tjgo\.jus\.br\//.test(d.serventiaUrl) ? d.serventiaUrl : "";
       if (!sv) try { const l = await chrome.runtime.sendMessage({ acao: "lancar-serventias", processo: String(d.processo || "") }); sv = l?.sugerida || (l?.serventias?.length === 1 ? l.serventias[0].url : ""); } catch (e) { /* sem lista: usa a serventia ativa */ }
-      chrome.runtime.sendMessage({ acao: "devolver-refazer", reqId: d.reqId, processo: String(d.processo || ""), html: String(d.html || ""), serventiaUrl: sv }, (r) => {
+      chrome.runtime.sendMessage({ acao: "devolver-refazer", reqId: d.reqId, processo: String(d.processo || ""), html: String(d.html || ""), soAbrir: d.soAbrir === true, serventiaUrl: sv }, (r) => {
         if (chrome.runtime.lastError || !r?.ok) resp({ tipo: "fim", ok: false, erro: String(chrome.runtime.lastError?.message || r?.erro || "a extensão não respondeu") });
       });
     } catch (e) { resp({ tipo: "fim", ok: false, erro: String(e?.message || e) }); }
+  });
+
+  // ----- Varredura de pré-análises com recado grifado (JUIZ, só quando clica "Verificar" no Studio): o app pede iniciar / estado / cancelar; a página varredura.html faz o trabalho e o andamento fica no storage. -----
+  addEventListener("message", (ev) => {
+    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "varredura-pre" || typeof d.reqId !== "string") return;
+    const acao = { iniciar: "varredura-pre-iniciar", estado: "varredura-pre-estado", cancelar: "varredura-pre-cancelar" }[d.fase]; if (!acao) return;
+    const resp = (o) => window.postMessage({ __projudiResp: "varredura-pre", reqId: d.reqId, ...o }, window.location.origin);
+    try { chrome.runtime.sendMessage({ acao }, (r) => { if (chrome.runtime.lastError) return resp({ ok: false, erro: String(chrome.runtime.lastError.message || "a extensão não respondeu") }); resp(r || { ok: false, erro: "a extensão não respondeu" }); }); }
+    catch (e) { resp({ ok: false, erro: String(e?.message || e) }); }
   });
 
   // ----- “Refazer só com alguns eventos” (minuta do motor principal): o app pede (fase "iniciar"); a extensão abre o Projudi na serventia/processo e na janela Gerar PDF; o assessor marca e devolve. Andamento e fim voltam por aqui. -----

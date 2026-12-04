@@ -94,8 +94,8 @@ async function lerNaAba(item, tabId, extra = {}) {
         const html = (await lerEditor(id)).map((x) => x.result).filter(Boolean).sort((a, b) => b.length - a.length)[0];
         if (html) {
           const t = htmlParaTexto(html);
-          if (t && extra.refazerHtml) return await inserirNoRefazer(tab.id, id, [tab.id, ...novas], extra);      // devolver ao estagiário: clica em Refazer e escreve a orientação
-          if (t) return { texto: t, motivo: "" };
+          if (t && (extra.refazerHtml || extra.soAbrir)) return await inserirNoRefazer(tab.id, id, [tab.id, ...novas], extra);      // devolver ao estagiário: clica em Refazer e escreve a orientação (ou só abre o editor)
+          if (t) return { texto: t, html, motivo: "" };      // `html` = a minuta como o editor a tem (a varredura de grifos precisa das cores de fundo)
         }
       }
     }
@@ -163,9 +163,27 @@ const orientacaoNoEditor = (tabId) => chrome.scripting.executeScript({ target: {
   } catch (e) { /* sem editor neste quadro */ }
   return false;
 } }).then((r) => r.some((x) => x.result === true)).catch(() => false);
+/** O editor do Refazer já está aberto para edição (CKEditor/TinyMCE/Summernote): diferente da tela só de leitura "Texto Pré-Análise". */
+const editorEmEdicao = (tabId) => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", func: () => {
+  try {
+    const ck = window.CKEDITOR; if (ck && ck.instances && Object.keys(ck.instances).length) return true;
+    if (window.tinymce && window.tinymce.activeEditor) return true;
+    return !!document.querySelector(".note-editable,[contenteditable='true']");
+  } catch (e) { return false; }
+} }).then((r) => r.some((x) => x.result)).catch(() => false);
 async function inserirNoRefazer(tabId, idDoEditor, candidatas, extra) {
   const clicou = await clicarRefazer(idDoEditor) || await clicarRefazer(tabId);
   if (!clicou) return { texto: "", motivo: "abri a minuta, mas não achei o botão Refazer nessa tela", inserido: false };
+  if (extra.soAbrir && !extra.refazerHtml) {      // juiz: só abre o Refazer e deixa o editor aberto, sem escrever nada
+    for (let k = 0; k < 60; k++) {
+      await dorme(750);
+      const ids = [...new Set([idDoEditor, ...candidatas])];
+      const lista = await chrome.tabs.query({ url: "https://projudi.tjgo.jus.br/*" }).catch(() => []);
+      for (const t of lista) if (!ids.includes(t.id)) ids.push(t.id);
+      for (const id of ids) if (await editorEmEdicao(id)) { if (extra.manter) extra.manter.id = id; return { texto: "", motivo: "", inserido: true, escreveu: "aberto" }; }
+    }
+    return { texto: "", motivo: "cliquei em Refazer, mas o editor não abriu", inserido: false };
+  }
   let escreveu = "", abaDoEditor = null;
   for (let k = 0; k < 60; k++) {
     await dorme(750);
@@ -191,7 +209,7 @@ export async function devolverParaRefazer(item, opcoes = {}) {
   const manter = { id: null };
   try {
     ref = await abrirAbaProjudi(ALVO_PRE);
-    const r = await lerNaAba(item, ref.id, { refazerHtml: String(opcoes.html || ""), manter });
+    const r = await lerNaAba(item, ref.id, { refazerHtml: String(opcoes.html || ""), soAbrir: !!opcoes.soAbrir, manter });
     if (r.inserido) {
       ficou = true; const alvo = manter.id ?? ref.id;
       await chrome.tabs.update(alvo, { active: true }).catch(() => {});
