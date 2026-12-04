@@ -74,8 +74,14 @@ function mesmaServentia(tela, lista) {
 
 const ocioso = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+let rodandoTodas = false;      // a leitura "todas as serventias" da varredura está em andamento
 async function verificar(todas = false, selecao = null) {      // todas=true (varredura do juiz): lê TODAS as serventias, sem filtro nem "ocultas", e guarda em estado_varredura (não mexe no painel do monitor)
   const KEY = todas ? "estado_varredura" : "estado";
+  // A varredura de pré-análises e a verificação normal usam a MESMA sessão do Projudi (cada uma troca de serventia): juntas, uma atrapalha a outra (a verificação refaz a leitura várias vezes
+  // e demora muito, ou nem começa e fica "Verificando…" sem fim). Por isso uma espera a outra, e quem fica de fora AVISA o motivo em vez de ficar parado.
+  const { varredura_pre: vp } = await chrome.storage.local.get("varredura_pre");
+  const varreduraAtiva = !!vp && (vp.estado === "rodando" || vp.estado === "iniciando") && Date.now() - (vp.batida || vp.ts || 0) < 3 * 60_000;
+  if (!todas && (varreduraAtiva || rodandoTodas)) { await chrome.storage.local.set({ estado: { status: "erro", mensagem: "A varredura de pré-análises está lendo o Projudi agora (as duas usam a mesma sessão e uma atrapalha a outra). Espere ela terminar, ou cancele no Studio, e clique em Verificar de novo." } }); return; }
   if (rodando || monitorRodando) { if (todas) await chrome.storage.local.set({ estado_varredura: { status: "erro", mensagem: "O monitor está lendo o Projudi agora; tente de novo em instantes." } }); return; }      // o monitor de conclusos está lendo a sessão neste instante
   const { lote_sessao_ts: ocupadaPor } = await chrome.storage.local.get("lote_sessao_ts");
   if (ocupadaPor && Date.now() - ocupadaPor < 120000) {      // um lote de PDFs está trocando de serventia na mesma sessão: os números sairiam misturados
@@ -84,6 +90,7 @@ async function verificar(todas = false, selecao = null) {      // todas=true (va
   }
   rodando = true;
   await chrome.storage.local.set({ [KEY]: { status: "verificando" } });
+  rodandoTodas = todas;
   try {
     const cfg = await getCfg();
     await garantirOffscreen();
@@ -148,7 +155,7 @@ async function verificar(todas = false, selecao = null) {      // todas=true (va
   } catch (e) {
     await chrome.storage.local.set({ [KEY]: { status: "erro", mensagem: String(e.message || e) } });
   } finally {
-    rodando = false;
+    rodando = false; rodandoTodas = false;
   }
 }
 

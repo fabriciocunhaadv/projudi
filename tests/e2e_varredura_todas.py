@@ -76,6 +76,13 @@ def main():
         ok(so1 and so1["status"] == "ok" and [f"{x['serventia']}|{x['perfil']}" for x in so1["serventias"]] == [uma], f"rodar só na serventia escolhida: {nomes(so1) if so1 else so1}")
         mon2 = sw.evaluate("chrome.storage.local.get('estado')")["estado"]
         ok(mon2 == mon, "o estado do monitor (e o painel dele) não foi mexido pela leitura 'todas'")
+        # a verificação normal NÃO roda junto com a varredura (mesma sessão do Projudi): avisa o motivo em vez de ficar parada
+        sw.evaluate("chrome.storage.local.set({ estado: { status: 'ok', quando: 1, serventias: [] }, varredura_pre: { estado: 'rodando', ts: Date.now(), batida: Date.now(), total: 5, feitos: 1, achados: [], falhas: [] } })")
+        bloq = rodar("verificar()", "estado")
+        ok(bloq and bloq["status"] == "erro" and "varredura" in bloq["mensagem"].lower(), f"verificação normal durante a varredura: avisa o motivo ({bloq and bloq.get('mensagem', '')[:70]!r})")
+        sw.evaluate("chrome.storage.local.set({ varredura_pre: { estado: 'concluida', ts: Date.now(), batida: Date.now(), achados: [], falhas: [] } })")
+        livre = rodar("verificar()", "estado")
+        ok(livre and livre["status"] == "ok", "terminou a varredura: a verificação normal volta a funcionar")
         ctx.close()
     print("FALHAS:", falhas); raise SystemExit(1 if falhas else 0)
 
