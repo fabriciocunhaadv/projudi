@@ -50,6 +50,22 @@ with sync_playwright() as p:
     ok(len(ach) == 1 and ach[0]["processo"].startswith("6006074-21") and ach[0]["serventia"] == "Vara de Teste", f"achou só a pré-análise com recado grifado: {[a['processo'] for a in ach]}")
     ok(ach and "Fabricio, não entendi" in ach[0]["trechos"][0]["texto"] and ach[0]["trechos"][0]["cores"] == ["#f1c40f"] and "Intime-se" not in ach[0]["trechos"][0]["texto"], "o trecho grifado (e só ele) vem com a cor")
     ok(fim and not fim.get("falhas"), f"nenhuma falha de leitura ({(fim or {}).get('falhas')})")
+    # PRIORIDADE da verificação principal: com ela lendo ("verificando" recente), a varredura PAUSA e retoma sozinha quando termina
+    sw.evaluate("([ps]) => chrome.storage.local.set({ estado: { status: 'verificando', desde: Date.now() }, varredura_pre: { estado: 'iniciando', ts: Date.now(), total: 0, feitos: 0, achados: [], falhas: [] }, varredura_pre_cancelar: false })", [procs])
+    sw.evaluate("() => chrome.storage.local.get('estado')")
+    pg3 = ctx.new_page(); pg3.goto(base + "varredura.html"); pausada = None
+    for _ in range(20):
+        v = sw.evaluate("() => chrome.storage.local.get('varredura_pre')").get("varredura_pre") or {}
+        if "Pausada" in (v.get("msg") or ""): pausada = v; break
+        time.sleep(0.5)
+    ok(pausada is not None, "com a verificação principal lendo, a varredura PAUSA (mensagem 'Pausada…')")
+    sw.evaluate("([ps]) => chrome.storage.local.set({ estado: { status: 'ok', quando: Date.now(), serventias: [{ serventia: 'Vara de Teste', perfil: 'Juiz', url: '', processos: { preAnalisadas: ps.map((p) => ({ processo: p, classificador: 'x' })), naoAnalisadas: [] } }] } })", [procs])
+    fim2 = None
+    for _ in range(90):
+        v = sw.evaluate("() => chrome.storage.local.get('varredura_pre')").get("varredura_pre") or {}
+        if v.get("estado") in ("concluida", "erro", "cancelada"): fim2 = v; break
+        time.sleep(1)
+    ok(fim2 and fim2.get("estado") == "concluida" and fim2.get("feitos") == 3, f"terminada a principal, a varredura RETOMA e conclui ({fim2 and (fim2.get('estado'), fim2.get('feitos'))})")
     # Abrir para refazer: só abre o editor, sem escrever nada
     idj = "vp1"
     sw.evaluate("([i, pr]) => chrome.storage.local.set({ ['devolver_' + i]: { processo: pr, html: '', soAbrir: true, serventiaUrl: '', reqId: 'x', abaStudio: null, ts: Date.now() } })", [idj, procs[1]])

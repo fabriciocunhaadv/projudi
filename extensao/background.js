@@ -20,10 +20,10 @@ async function garantirOffscreen() {
   });
 }
 
-const ler = (tipo, html) => chrome.runtime.sendMessage({ alvo: "offscreen", tipo, html });
+const ler = (tipo, html) => Promise.race([chrome.runtime.sendMessage({ alvo: "offscreen", tipo, html }), new Promise((_, no) => setTimeout(() => no(new Error("a leitura da página demorou demais (a extensão não respondeu em 90 s)")), 90_000))]);
 
 async function baixar(url, init = {}) {
-  const r = await fetch(url, { credentials: "include", cache: "no-store", ...init });
+  const r = await fetch(url, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(90_000), ...init });      // sem isso, um Projudi que não responde deixava a verificação "Verificando…" para sempre
   if (!r.ok) throw new Error("HTTP " + r.status);
   return new TextDecoder("windows-1252").decode(await r.arrayBuffer()); // o Projudi usa LATIN1
 }
@@ -74,17 +74,21 @@ function mesmaServentia(tela, lista) {
 
 const ocioso = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-/** A varredura de pré-análises é a tarefa PRINCIPAL do juiz: enquanto ela está ativa (batida nos últimos 3 min), o monitor, a verificação normal e o lote de PDFs esperam. */
-async function varreduraAtiva() {
-  const { varredura_pre: v } = await chrome.storage.local.get("varredura_pre");
-  return !!v && (v.estado === "rodando" || v.estado === "iniciando") && Date.now() - (v.batida || v.ts || 0) < 3 * 60_000;
+/** "Verificando…" que ficou gravado sem ninguém verificando (a extensão foi atualizada/recarregada ou o Chrome parou o serviço no meio da leitura): a tela ficava presa para sempre
+ *  e o botão desligado. Ao subir o serviço NÃO há leitura em andamento (ela vive só na memória), então todo "verificando" anterior a este boot é órfão e vira um aviso claro. */
+async function limparVerificacaoOrfa(bootTs) {
+  const g = await chrome.storage.local.get(["estado", "estado_varredura"]), msg = "A leitura anterior foi interrompida (a extensão foi atualizada ou o Chrome a pausou). Clique em Verificar de novo.", out = {};
+  for (const k of ["estado", "estado_varredura"]) { const e = g[k]; if (e && e.status === "verificando" && !(e.desde >= bootTs)) out[k] = { status: "erro", mensagem: msg }; }
+  if (Object.keys(out).length) await chrome.storage.local.set(out);
+  return Object.keys(out);
 }
-let rodandoTodas = false;      // a leitura "todas as serventias" da varredura está em andamento
+const BOOT_TS = Date.now(); limparVerificacaoOrfa(BOOT_TS).catch(() => {});
+let rodandoTodas = false, abortarTodas = false;      // a leitura "todas as serventias" da varredura está em andamento
 async function verificar(todas = false, selecao = null) {      // todas=true (varredura do juiz): lê TODAS as serventias, sem filtro nem "ocultas", e guarda em estado_varredura (não mexe no painel do monitor)
   const KEY = todas ? "estado_varredura" : "estado";
-  // A varredura de pré-análises e a verificação normal usam a MESMA sessão do Projudi (cada uma troca de serventia): juntas, uma atrapalha a outra (a verificação refaz a leitura várias vezes
-  // e demora muito, ou nem começa e fica "Verificando…" sem fim). Por isso uma espera a outra, e quem fica de fora AVISA o motivo em vez de ficar parado.
-  if (!todas && ((await varreduraAtiva()) || rodandoTodas)) { await chrome.storage.local.set({ estado: { status: "erro", mensagem: "A varredura de pré-análises está lendo o Projudi agora e tem prioridade sobre as outras leituras (todas usam a mesma sessão do Projudi). Espere ela terminar, ou cancele no Studio, e clique em Verificar de novo." } }); return; }
+  // A verificação PRINCIPAL ("Inicie aqui", Painel, "Verificar agora") tem prioridade sobre as outras leituras do Projudi (todas usam a MESMA sessão e uma atrapalha a outra):
+  // se a leitura "todas as serventias" da varredura de pré-análises estiver rodando, ela é interrompida (a varredura espera e retoma depois); o monitor e o lote já esperam a principal.
+  if (!todas && rodandoTodas) { abortarTodas = true; for (let i = 0; i < 60 && rodando; i++) await ocioso(1000); abortarTodas = false; }
   if (rodando || monitorRodando) { if (todas) await chrome.storage.local.set({ estado_varredura: { status: "erro", mensagem: "O monitor está lendo o Projudi agora; tente de novo em instantes." } }); return; }      // o monitor de conclusos está lendo a sessão neste instante
   const { lote_sessao_ts: ocupadaPor } = await chrome.storage.local.get("lote_sessao_ts");
   if (ocupadaPor && Date.now() - ocupadaPor < 120000) {      // um lote de PDFs está trocando de serventia na mesma sessão: os números sairiam misturados
@@ -92,7 +96,7 @@ async function verificar(todas = false, selecao = null) {      // todas=true (va
     return;
   }
   rodando = true;
-  await chrome.storage.local.set({ [KEY]: { status: "verificando" } });
+  await chrome.storage.local.set({ [KEY]: { status: "verificando", desde: Date.now() } });
   rodandoTodas = todas;
   try {
     const cfg = await getCfg();
@@ -108,7 +112,11 @@ async function verificar(todas = false, selecao = null) {      // todas=true (va
 
     await chrome.storage.local.set({ debug: {} });
     const serventias = [];
-    for (const a of alvos) {
+    const iniciouEm = Date.now();
+    for (const [ia, a] of alvos.entries()) {
+      if (Date.now() - iniciouEm > 20 * 60_000) throw new Error("A leitura passou de 20 minutos e foi encerrada (o Projudi não respondeu a tempo). Clique em Verificar de novo.");
+      await chrome.storage.local.set({ [KEY]: { status: "verificando", desde: iniciouEm, msg: `Lendo a serventia ${ia + 1} de ${alvos.length}: ${a.serventia}…` } });      // a tela mostra onde a leitura está (e onde para, se travar)
+      if (todas && abortarTodas) throw new Error("PRINCIPAL: a leitura foi interrompida porque a verificação principal começou");
       const url = new URL(a.href, BASE).href;
       const s = { serventia: a.serventia, perfil: a.perfil, url, linhas: [], processos: { naoAnalisadas: [], preAnalisadas: [] }, erro: null };
       try {

@@ -17,12 +17,13 @@
     return out;
   }
   /** Lê cada pré-análise em sequência e junta as que têm texto grifado. Falha numa não derruba a varredura. A serventia só é trocada quando muda. */
-  async function varrer({ itens, ler, detectar, aoProgresso, cancelado }) {
+  async function varrer({ itens, ler, detectar, aoProgresso, cancelado, antes }) {
     const achados = [], falhas = []; let feitos = 0, serAnterior = "", cancelada = false;
     const progresso = (atual) => { try { aoProgresso && aoProgresso({ total: itens.length, feitos, atual, achados, falhas }); } catch { /* ouvinte com erro */ } };
     progresso("");
     for (const it of itens) {
       if (cancelado && (await cancelado())) { cancelada = true; break; }
+      if (antes && (await antes())) serAnterior = "";      // esperou a verificação principal: ela pode ter mudado a serventia da sessão, então reseleciona a serventia deste item
       progresso(it.processo);
       try {
         const r = await ler({ ...it, serventiaUrl: it.serventiaUrl === serAnterior ? "" : it.serventiaUrl });

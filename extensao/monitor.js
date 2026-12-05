@@ -62,7 +62,6 @@ async function monCiclo(origem = "alarme") {
   const cfg = await monCfg();
   if (!cfg.ligado) return { estado: "desligado" };
   if (monitorRodando || rodando) return { estado: "ocupado" };
-  if (await varreduraAtiva()) return { estado: "ocupado" };      // a varredura de pré-análises do juiz tem prioridade: o monitor espera o próximo ciclo
   const { lote_sessao_ts: lote } = await chrome.storage.local.get("lote_sessao_ts");
   if (lote && Date.now() - lote < 120000) return { estado: "ocupado" };      // um lote de PDFs troca de serventia na sessão: os números sairiam misturados
   monitorRodando = true;

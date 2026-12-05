@@ -92,10 +92,12 @@ function moldura(titulo, sub, corpo, { voltar = true, continuar = "Continuar →
 }
 
 function telaPasso1() {
-  const verificando = estado?.status === "verificando";
+  const parada = estado?.status === "verificando" && (!estado.desde || Date.now() - estado.desde > 12 * 60_000);      // "verificando" sem relógio (versão antiga) ou há mais de 12 min: a leitura travou; o botão volta
+  const verificando = estado?.status === "verificando" && !parada;
   const emAndamento = job && !job.fim && job.processos?.some((p) => sit[p] && !["concluido", "erro", "pulado"].includes(sit[p].estado || "")) ? `<div class="line">⏳ <span>Você tem processos em andamento (${dig(job.processos.length)}).</span><span class="sp"></span><button class="link" data-acao="acompanhar">Acompanhar →</button></div>` : "";
   if (!estado || estado.status === "erro" || estado.status === "deslogado" || verificando || !estado.serventias) {
-    const msg = verificando ? ["⏳", "Verificando o Projudi…", "Pode levar alguns minutos. Pode deixar esta aba aberta: a lista aparece sozinha."]
+    const msg = verificando ? ["⏳", "Verificando o Projudi…", "Pode levar alguns minutos. Pode deixar esta aba aberta: a lista aparece sozinha." + (estado?.msg ? `<br><small data-testid="iniciar-progresso">${esc(estado.msg)}</small>` : "")]
+      : parada ? ["⚠️", "A leitura anterior parece ter travado.", "Clique em “Verificar o Projudi” para ler de novo."]
       : estado?.status === "deslogado" ? ["🔒", "Você não está logado no Projudi.", 'Entre no Projudi (<a href="https://projudi.tjgo.jus.br/" target="_blank">abrir o Projudi</a>) e clique em “Verificar agora”.']
       : estado?.status === "erro" ? ["⚠️", "A última verificação deu erro.", esc(estado.mensagem || "")]
       : ["🔎", "Vamos começar.", "Ela só <b>lê</b> as listas do Projudi (nada é alterado lá) e monta a relação de processos de cada serventia."];

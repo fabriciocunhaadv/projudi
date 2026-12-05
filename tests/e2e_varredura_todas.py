@@ -76,17 +76,30 @@ def main():
         ok(so1 and so1["status"] == "ok" and [f"{x['serventia']}|{x['perfil']}" for x in so1["serventias"]] == [uma], f"rodar só na serventia escolhida: {nomes(so1) if so1 else so1}")
         mon2 = sw.evaluate("chrome.storage.local.get('estado')")["estado"]
         ok(mon2 == mon, "o estado do monitor (e o painel dele) não foi mexido pela leitura 'todas'")
-        # a verificação normal NÃO roda junto com a varredura (mesma sessão do Projudi): avisa o motivo em vez de ficar parada
-        sw.evaluate("chrome.storage.local.set({ estado: { status: 'ok', quando: 1, serventias: [] }, varredura_pre: { estado: 'rodando', ts: Date.now(), batida: Date.now(), total: 5, feitos: 1, achados: [], falhas: [] } })")
-        bloq = rodar("verificar()", "estado")
-        ok(bloq and bloq["status"] == "erro" and "varredura" in bloq["mensagem"].lower(), f"verificação normal durante a varredura: avisa o motivo ({bloq and bloq.get('mensagem', '')[:70]!r})")
-        # o monitor também espera (prioridade da varredura), e uma varredura sem batida há mais de 3 min (travada) deixa de mandar
-        sw.evaluate("chrome.storage.local.set({ mon_cfg: { ligado: true, chave: 'x'.repeat(30) } })")
-        r = sw.evaluate("monCiclo('teste')"); ok(r and r.get("estado") == "ocupado", f"monitor durante a varredura: espera o próximo ciclo ({r})")
-        ok(sw.evaluate("varreduraAtiva()") is True, "varredura com batida recente: ativa")
-        sw.evaluate("chrome.storage.local.set({ varredura_pre: { estado: 'rodando', ts: Date.now() - 600000, batida: Date.now() - 600000, achados: [], falhas: [] } })")
-        ok(sw.evaluate("varreduraAtiva()") is False, "varredura travada (sem batida há 10 min) NÃO bloqueia as outras leituras")
-        sw.evaluate("chrome.storage.local.set({ varredura_pre: { estado: 'concluida', ts: Date.now(), batida: Date.now(), achados: [], falhas: [] } })")
+        # "Verificando…" órfão (extensão atualizada/recarregada no meio da leitura): ao subir o serviço vira um aviso e o botão volta; uma leitura NOVA (depois do boot) não é tocada
+        sw.evaluate("chrome.storage.local.set({ estado: { status: 'verificando' }, estado_varredura: { status: 'verificando', desde: Date.now() + 5000 } })")
+        tocados = sw.evaluate("limparVerificacaoOrfa(Date.now())")
+        e1 = sw.evaluate("chrome.storage.local.get(['estado','estado_varredura'])")
+        ok(tocados == ["estado"] and e1["estado"]["status"] == "erro" and "interrompida" in e1["estado"]["mensagem"] and e1["estado_varredura"]["status"] == "verificando", f"verificação órfã vira aviso e a leitura nova (depois do boot) fica intacta: {tocados}")
+        sw.evaluate("chrome.storage.local.set({ estado: { status: 'ok', quando: 1, serventias: [] } })")
+        # a tela "Inicie aqui" não fica presa: "verificando" sem relógio (versão antiga/órfão) libera o botão; com relógio recente mostra o progresso
+        sw.evaluate("chrome.storage.local.set({ estado: { status: 'verificando' } })")
+        pgx.goto(f"chrome-extension://{sw.url.split('/')[2]}/iniciar.html"); pgx.wait_for_timeout(800)
+        ok("parece ter travado" in pgx.inner_text("body") and pgx.locator("[data-testid=iniciar-verificar]").count() + pgx.locator("button[data-acao=verificar]").count() >= 1 and not pgx.locator("button[data-acao=verificar][disabled]").count(), "verificação sem relógio: a tela avisa que travou e o botão Verificar volta")
+        sw.evaluate("chrome.storage.local.set({ estado: { status: 'verificando', desde: Date.now(), msg: 'Lendo a serventia 2 de 7: Vara X…' } })")
+        pgx.reload(); pgx.wait_for_timeout(800)
+        ok("serventia 2 de 7" in pgx.inner_text("body") and pgx.locator("button[data-acao=verificar][disabled]").count() == 1, "verificação em andamento mostra onde está lendo (serventia 2 de 7)")
+        sw.evaluate("chrome.storage.local.set({ estado: { status: 'ok', quando: 1, serventias: [] } })")
+        # a verificação PRINCIPAL manda: se a leitura "todas" da varredura estiver rodando, é interrompida e a principal conclui
+        sw.evaluate("chrome.storage.local.set({ estado_varredura: null })")
+        sw.evaluate("void verificar(true)"); time.sleep(1.2)
+        princ = rodar("verificar()", "estado")
+        ok(princ and princ["status"] == "ok", f"a verificação principal começou e terminou mesmo com a leitura da varredura em andamento ({princ and princ['status']})")
+        for _ in range(30):
+            ev = sw.evaluate("chrome.storage.local.get('estado_varredura')").get("estado_varredura") or {}
+            if ev.get("status") in ("erro", "ok"): break
+            time.sleep(1)
+        ok(ev.get("status") == "erro" and "PRINCIPAL" in ev.get("mensagem", ""), f"a leitura da varredura foi interrompida pela principal (e a varredura espera e retoma): {ev.get('mensagem', '')[:60]!r}")
         livre = rodar("verificar()", "estado")
         ok(livre and livre["status"] == "ok", "terminou a varredura: a verificação normal volta a funcionar")
         ctx.close()

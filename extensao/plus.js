@@ -128,8 +128,9 @@ function preencherFiltros() {
 function desenharAviso() {
   const q = estado?.quando ? new Date(estado.quando).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
   $("quando").textContent = q ? "Projudi lido em " + q : "";
-  const st = estado?.status; $("situacaoLeitura").textContent = st === "verificando" ? "⏳ Lendo o Projudi…" : st === "deslogado" ? "🔒 Projudi sem login" : st === "erro" ? "⚠ A última leitura deu erro" : "";
-  $("atualizar").disabled = st === "verificando";
+  const st = estado?.status; $("situacaoLeitura").textContent = st === "verificando" ? "⏳ Lendo o Projudi…" + (estado?.msg ? " " + estado.msg : "") : st === "deslogado" ? "🔒 Projudi sem login" : st === "erro" ? "⚠ A última leitura deu erro" : "";
+  const travada = st === "verificando" && (!estado.desde || Date.now() - estado.desde > 12 * 60_000);      // leitura travada: libera o botão
+  $("atualizar").disabled = st === "verificando" && !travada;
   const a = $("aviso");
   if (!estado) { a.hidden = false; a.textContent = "Ainda não há dados do Projudi neste navegador. Clique em “Atualizar dados do Projudi”, entre no Projudi se pedir e use “Verificar agora”. A fila da esteira abaixo já funciona."; }
   else if (estado.status === "deslogado") { a.hidden = false; a.textContent = "O Projudi estava sem login na última leitura: os números de conclusos podem estar desatualizados."; }
