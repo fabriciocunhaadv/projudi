@@ -7,7 +7,7 @@
 - Regras: pedir autorização antes de mexer no monitor/erros e em mudanças grandes; desfazer o que ele não gostar; **não** contornar proteção anti-bot (Planalto/Cloudflare); **não** usar LexNode (usa Grounding do Gemini); vídeos de uso ficam em outra conversa.
 
 ## Repositórios
-1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.8** (próxima: 5.9.9; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
+1. **Extensão** (este repo, branch `claude/determined-bardeen-xtc9lq`, pasta `extensao/`). Pacote da loja: `python3 empacotar.py` → `publicacao/projudi-extensao-<versão>.zip` (o usuário envia à Chrome Web Store; versão atual **5.9.9** (próxima: 5.9.10; a pasta `publicacao/` guarda SÓ o último zip — o `empacotar.py` apaga os antigos; ver REGRA DE VERSÃO no fim); sempre aumentar `version`).
 2. **Studio** `fabriciocunhaadv/assessor-judicial-mysql` (React+Vite+TS, Express, MySQL Hostinger, Gemini). Deploy a partir da `main`. Local: `/home/user/assessor-judicial-mysql`.
 
 ## Pontes extensão ↔ Studio
@@ -670,3 +670,9 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Testes: `tests/dossie_regras.test.js`, `tests/e2e_dossie.py` (extensão real: estado, arquivo apagado, baixar de novo, visualizador no Studio, painel) + regressão: e2e_gerarpdf, e2e_lote_travado, e2e_esteira_guardados, e2e_extensao, e2e_inicie_aqui, e2e_varredura_todas/pre, e2e_monitor_conclusos, destaques_varredura, monitor_regras (todos passam). `e2e_lote.py` não termina neste ambiente (já era assim).
 - PRÓXIMAS ETAPAS (Studio): 2) tela dividida minuta | autos com chips Mov/Arq/Pág e aviso "não foi possível abrir o PDF" + "Baixar o processo de novo"; 3) Reavaliar com os autos (todas ou movimentações marcadas, olhinho por movimentação).
 - NOTEBOOKLM (transcrição de mídias de audiência pela extensão): ideia GUARDADA, não construir agora (ver memória/anotação do Studio).
+
+## Extensão 5.9.9 (07/12/2026) — igual à 5.9.8 + ÍNDICE de páginas do dossiê — EM TESTE, NÃO PUBLICADA
+- A 5.9.8 (dossiê + correções) foi empacotada ANTES de o índice existir; por isso a versão subiu para 5.9.9 (a loja só aceita número maior). Use SÓ o zip da 5.9.9.
+- Novo: o registro do dossiê leva `indice` = [página do PDF, mov, arq, pág. do arquivo] lido dos marcadores do OCR (`DossieRegras.indiceDoTexto`, calculado em `ocr.js` com `textoDoPdf`); `dossie-estado` o devolve em `registro.indice`; o Studio usa nos chips Mov./Arq./Pág. → página do PDF.
+- Testes: `tests/dossie_regras.test.js` (índice), `tests/e2e_dossie.py` e regressão (gerarpdf etc.) passam.
+- LIÇÃO: `python3 empacotar.py | tail -1` esconde a recusa do empacotador (código de saída da pipe é o do tail); conferir sempre que o zip novo foi gerado (`ls publicacao`) antes de enviar.
