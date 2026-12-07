@@ -31,4 +31,11 @@ ok(MM.map((x) => x.mov).join() === "2,14,26,30", "lista mesclada em ordem cresce
 ok(MM[1].titulo === "Petição Enviada" && MM[1].arquivos[0].nome === "PETICAO.pdf" && MM[1].arquivos[0].paginas === 2, "nome do arquivo, título e data vêm da tabela do Projudi; páginas do arquivo vêm do PDF");
 ok(MM[2].arquivos.length === 2 && MM[2].arquivos[0].noPdf === false && MM[2].arquivos[1].pgPdf === 3 && MM[0].arquivos.length === 0, "arquivo que não está no PDF fica marcado; movimentação sem arquivo fica vazia");
 ok(R.mesclarMovs(R.listaDeMovs(T), []).map((x) => x.mov).join() === "14,26,30", "sem a tabela do Projudi, usa só o PDF");
+const IDX = [{ g: 1, mov: 14, titulo: "Petição Enviada", arq: 1, nome: "PETICAO INICIAL.pdf", pag: 1, de: 2 }, { g: 2, mov: 14, titulo: "Petição Enviada", arq: 1, nome: "PETICAO INICIAL.pdf", pag: 2, de: 2 }, { g: 3, mov: 26, titulo: "Decisão", arq: 2, nome: "MANDADO.pdf", pag: 1, de: 1 }, { g: 4 }, { g: 5, mov: 30, titulo: "", arq: null, nome: "", pag: null, de: null }, { g: 6, mov: 9, titulo: "Juntada", arq: 1, nome: "a.pdf", pag: 1, de: 1 }, { g: 7, mov: 9, titulo: "Juntada", arq: 2, nome: "b.pdf", pag: 1, de: 3 }, { g: 8, mov: 9, titulo: "Juntada", arq: 2, nome: "b.pdf", pag: 2, de: 3 }];
+const LI = R.listaDeIdx(IDX);
+ok(LI.map((x) => x.mov).join() === "14,26,30,9", "índice: movimentações na ordem das páginas; página sem carimbo é ignorada");
+ok(LI[0].arquivos[0].nome === "PETICAO INICIAL.pdf" && LI[0].paginas === 2 && LI[3].arquivos.length === 2 && LI[3].arquivos[1].tot === 3 && LI[3].paginas === 4, "índice: nome do arquivo e total de páginas do arquivo vêm do carimbo (Pag.x/y), mesmo se faltar página carimbada");
+ok(LI[2].arquivos.length === 0 && LI[2].paginas === 1, "carimbo de movimentação sem arquivo conta como página da movimentação");
+const MI = R.mesclarMovs(LI, [{ n: 9, tipo: "Juntada de Documento", arquivos: ["nome do Projudi 1.pdf"], comArquivos: true }, { n: 1, tipo: "Petição Enviada" }]);
+ok(MI.map((x) => x.mov).join() === "1,9,14,26,30" && MI[1].arquivos[0].nome === "nome do Projudi 1.pdf" && MI[1].arquivos[1].nome === "b.pdf", "nome da tabela do Projudi vale; sem ele, o nome do carimbo");
 console.log(falhas ? "FALHAS: " + falhas : "TUDO OK"); process.exit(falhas ? 1 : 0);

@@ -689,3 +689,9 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 ## 5.9.11 — lista de movimentações idêntica à do Projudi
 - `dossie-movs` agora junta a TABELA DO PROJUDI guardada em `movs:<processo>` (tipo, data, nomes dos arquivos na ordem da tela = Arq. 1, 2, 3…; lida por `mov-diag.js`) com as páginas do PDF (`[Página G de N | Mov. X, Arq. Y, Pág. P/T]`, T = total de páginas do arquivo): `DossieRegras.mesclarMovs`. Ordem crescente, inclui movimentações sem arquivo (não marcáveis). Sem a tabela (tela do processo nunca aberta neste navegador) usa só o PDF e a resposta traz `doProjudi:false`.
 - Testes: `tests/dossie_regras.test.js`, `tests/e2e_dossie.py`.
+
+## 5.9.12 — lista de movimentações a partir do carimbo lido na página inteira
+- **Causa provável do erro (lista errada: falta Mov. 1, Mov. 5/8 "sem arquivo", Mov. 9 com 1 arquivo em vez de 5):** `localizacaoDoCarimbo` olhava só os primeiros 600 caracteres da página, mas o carimbo do Projudi pode vir no FIM do texto da página (ordem do fluxo do PDF). Página sem carimbo achado ficava sem Mov./Arq. e as contas se misturavam. Não foi conferido com o PDF real do usuário (não temos o arquivo): conferir após o teste dele.
+- `pdf-texto.js`: novo `carimboDaPagina(texto)` (página inteira, ancorado em "Processo: <CNJ>"; devolve mov, título, arq, NOME do arquivo, Pag.x/y); `textoDoPdf(bytes, {coletar})` preenche um índice por página. O jeito antigo continua como reserva.
+- `ocr.js` guarda o índice em IndexedDB (`dossieidx:<chave>`); `dossie-regras.js`: `listaDeIdx`; `mesclarMovs` usa o NOME da tabela do Projudi e, sem ele, o do carimbo. `background.js` `dossie-movs` devolve `comIndice`. Dossiê feito antes da 5.9.12 não tem índice → o Studio avisa para baixar de novo.
+- Testes: `tests/e2e_pdf_carimbo_no_fim.py` (carimbo no fim da página; o método antigo falha), `tests/dossie_regras.test.js`, `tests/e2e_dossie.py`.

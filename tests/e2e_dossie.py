@@ -7,6 +7,7 @@ RAIZ = Path(__file__).parent.parent / "extensao"
 PROC = "5803038-57.2023.8.09.0166"; CHAVE = "580303857"
 PDF = base64.b64encode(b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF").decode()
 falhas = []
+IDX = [{"g": 1, "mov": 14, "titulo": "Petição", "arq": 1, "nome": "PETICAO INICIAL.pdf", "pag": 1, "de": 1}, {"g": 2, "mov": 26, "titulo": "Decisão", "arq": 2, "nome": "MANDADO.pdf", "pag": 1, "de": 1}, {"g": 3, "mov": 30, "titulo": "", "arq": 1, "nome": "x.pdf", "pag": 1, "de": 1}]
 TXT = "[Página 1 de 3 | Mov. 14, Arq. 1, Pág. 1/1]\nMovimentação 14: Petição\nolá\n[Página 2 de 3 | Mov. 26, Arq. 2, Pág. 1/1]\nMovimentação 26: Decisão\ndeferido\n[Página 3 de 3 | Mov. 30, Arq. 1, Pág. 1/1]\nfim"
 def ok(c, m):
     print(("ok: " if c else "FALHOU: ") + m); (c or falhas.append(m))
@@ -27,12 +28,14 @@ with sync_playwright() as p:
         if itens and itens[0]["state"] == "complete": break
         time.sleep(0.5)
     arquivo = itens[0]["filename"]; print("arquivo:", arquivo)
-    reg = sw.evaluate("([a, b, t]) => Dossie.registrarDossie({ processo: '" + PROC + "', serventia: 'Vara de Família', pasta: 'Projudi/x', arquivo: a, paginas: 230, ocr: 148, puladas: 2 }, Uint8Array.from(atob(b), (c) => c.charCodeAt(0)), t)", [arquivo, PDF, TXT])
+    reg = sw.evaluate("([a, b, t, ix]) => Dossie.registrarDossie({ processo: '" + PROC + "', serventia: 'Vara de Família', pasta: 'Projudi/x', arquivo: a, paginas: 230, ocr: 148, puladas: 2 }, Uint8Array.from(atob(b), (c) => c.charCodeAt(0)), t, ix)", [arquivo, PDF, TXT, IDX])
     ok(reg and reg["chave"] == CHAVE, "registrarDossie guarda a cópia e o registro")
     r = pedir({"acao": "dossie-estado", "processo": PROC})(pgx)
     ok(r["situacao"] == "pronto" and r["registro"]["paginas"] == 230 and r["registro"]["ocr"] == 148, f"arquivo existe e cópia guardada: pronto ({r.get('situacao')})")
     r = pedir({"acao": "dossie-movs", "processo": PROC})(pgx)
     ok(r["ok"] and [x["mov"] for x in r["movs"]] == [14, 26, 30] and r["movs"][1]["titulo"] == "Decisão" and not r.get("doProjudi"), f"lista de movimentações do dossiê ({[x['mov'] for x in r.get('movs', [])]})")
+    r = pedir({"acao": "dossie-movs", "processo": PROC})(pgx)
+    ok(r["ok"] and r["comIndice"] and r["movs"][0]["arquivos"][0]["nome"] == "PETICAO INICIAL.pdf" and r["movs"][1]["arquivos"][0]["arq"] == 2, "com o índice do carimbo: nomes e números de arquivo vêm do próprio carimbo do Projudi")
     sw.evaluate("(p) => chrome.storage.local.set({ ['movs:' + p]: { movs: [{ n: 26, tipo: 'Decisão -> X', data: '01/02/2026', arquivos: ['a.pdf', 'DECISAO.pdf'], comArquivos: true }, { n: 2, tipo: 'Autos Conclusos', data: '01/01/2026' }] } })", PROC)
     r = pedir({"acao": "dossie-movs", "processo": PROC})(pgx)
     ok(r["ok"] and r["doProjudi"] and [x["mov"] for x in r["movs"]] == [2, 14, 26, 30] and r["movs"][2]["arquivos"][1]["nome"] == "DECISAO.pdf" and r["movs"][0]["titulo"] == "Autos Conclusos", "com a tabela do Projudi guardada: lista igual à do Projudi (ordem crescente, nomes dos arquivos)")

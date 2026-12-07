@@ -338,7 +338,8 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       const txt = await Dossie.lerTexto(chave); if (!txt) return { ok: false, erro: "O texto dos autos não foi guardado (processo baixado por uma versão antiga). Use “Baixar o processo de novo”.", situacao: "sem-texto" };
       if (m.acao === "dossie-movs") {
         let tabela = []; try { const num = e.registro?.processo || ""; const r = num ? (await chrome.storage.local.get("movs:" + num))["movs:" + num] : null; if (r && Array.isArray(r.movs)) tabela = r.movs; } catch (er) { /* sem a tabela do Projudi: usa só o PDF */ }
-        return { ok: true, movs: DossieRegras.mesclarMovs(DossieRegras.listaDeMovs(txt), tabela), paginas: e.registro?.paginas || 0, doProjudi: tabela.length > 0 };
+        const idx = await Dossie.lerIdx(chave), doPdf = idx.length ? DossieRegras.listaDeIdx(idx) : DossieRegras.listaDeMovs(txt);
+        return { ok: true, comIndice: idx.length > 0, movs: DossieRegras.mesclarMovs(doPdf, tabela), paginas: e.registro?.paginas || 0, doProjudi: tabela.length > 0 };
       }
       const movs = Array.isArray(m.movs) ? m.movs.map(Number).filter((n) => n > 0).slice(0, 3000) : [], r = DossieRegras.textoDasMovs(txt, movs);
       return { ok: true, texto: r.texto, cortado: r.cortado, movs: movs.length };

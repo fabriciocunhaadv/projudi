@@ -55,14 +55,29 @@
     for (const c of trechosDoTexto(texto)) { if (sel && !sel.has(c.mov)) continue; if (out.length + c.texto.length > limite) { cortado = true; break; } out += c.texto; }
     return { texto: out, cortado };
   }
+  /** Lista de movimentações a partir do ÍNDICE guardado na hora do OCR (um item por página: {g, mov, titulo, arq, nome, pag, de}, lido do carimbo do Projudi na página inteira).
+   *  É a fonte mais fiel: número do arquivo, NOME do arquivo e total de páginas do arquivo são os do próprio carimbo. */
+  function listaDeIdx(idx) {
+    const por = new Map();
+    for (const x of (Array.isArray(idx) ? idx : [])) {
+      if (!x || !x.mov) continue;
+      let e = por.get(x.mov); if (!e) { e = { mov: x.mov, titulo: "", paginas: 0, pgPdf: x.g, arquivos: [], semArquivo: 0 }; por.set(x.mov, e); }
+      if (!e.titulo && x.titulo) e.titulo = x.titulo;
+      if (!x.arq) { e.semArquivo++; continue; }
+      let a = e.arquivos.find((y) => y.arq === x.arq); if (!a) { a = { arq: x.arq, nome: x.nome || "", n: 0, tot: 0, de: x.pag || 0, ate: x.pag || 0, pgPdf: x.g }; e.arquivos.push(a); }
+      a.n++; if (!a.nome && x.nome) a.nome = x.nome; if (x.de) a.tot = Math.max(a.tot, x.de); if (x.pag) { a.de = a.de ? Math.min(a.de, x.pag) : x.pag; a.ate = Math.max(a.ate, x.pag); }
+    }
+    for (const e of por.values()) { e.arquivos.sort((a, b) => a.arq - b.arq); e.paginas = e.semArquivo + e.arquivos.reduce((t, a) => t + (a.tot || a.n), 0); }
+    return [...por.values()].sort((a, b) => a.pgPdf - b.pgPdf);
+  }
   /** Junta a lista do PDF (páginas) com a TABELA DO PROJUDI guardada pela extensão ("movs:<processo>": tipo, data, nomes dos arquivos na ordem da tela = Arq. 1, 2, 3…),
    *  para a lista do Studio ficar IDÊNTICA à do Projudi (nome do arquivo, número, quantidade de páginas). Ordem crescente. Sem a tabela, usa só o que o PDF mostra. */
   function mesclarMovs(listaPdf, movsProjudi) {
     const pdf = new Map((listaPdf || []).map((m) => [m.mov, m])), out = [], vistos = new Set();
     const arquivosDe = (nomes, p) => {
       const ar = [], porArq = new Map(((p && p.arquivos) || []).map((a) => [a.arq, a]));
-      (nomes || []).forEach((nome, i) => { const a = porArq.get(i + 1); ar.push({ arq: i + 1, nome: String(nome), paginas: a ? (a.tot || a.n || 0) : 0, de: a ? a.de : 0, ate: a ? a.ate : 0, pgPdf: a ? a.pgPdf : 0, n: a ? a.n : 0, noPdf: !!a }); });
-      for (const a of ((p && p.arquivos) || [])) if (!ar.some((x) => x.arq === a.arq)) ar.push({ arq: a.arq, nome: "", paginas: a.tot || a.n || 0, de: a.de, ate: a.ate, pgPdf: a.pgPdf, n: a.n, noPdf: true });
+      (nomes || []).forEach((nome, i) => { const a = porArq.get(i + 1); ar.push({ arq: i + 1, nome: String(nome || (a && a.nome) || ""), paginas: a ? (a.tot || a.n || 0) : 0, de: a ? a.de : 0, ate: a ? a.ate : 0, pgPdf: a ? a.pgPdf : 0, n: a ? a.n : 0, noPdf: !!a }); });
+      for (const a of ((p && p.arquivos) || [])) if (!ar.some((x) => x.arq === a.arq)) ar.push({ arq: a.arq, nome: String(a.nome || ""), paginas: a.tot || a.n || 0, de: a.de, ate: a.ate, pgPdf: a.pgPdf, n: a.n, noPdf: true });
       return ar.sort((x, y) => x.arq - y.arq);
     };
     for (const m of (movsProjudi || []).filter((x) => x && x.n)) {
@@ -72,6 +87,6 @@
     for (const p of (listaPdf || [])) if (!vistos.has(p.mov)) out.push({ mov: p.mov, titulo: p.titulo || "", complemento: "", data: "", usuario: "", paginas: p.paginas, pgPdf: p.pgPdf, arquivos: arquivosDe([], p), doProjudi: false, comArquivoNoProjudi: true });
     return out.sort((a, b) => a.mov - b.mov);
   }
-  const api = { indiceDoTexto, trechosDoTexto, listaDeMovs, mesclarMovs, textoDasMovs, chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };
+  const api = { indiceDoTexto, trechosDoTexto, listaDeMovs, listaDeIdx, mesclarMovs, textoDasMovs, chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else g.DossieRegras = api;
 })(typeof globalThis !== "undefined" ? globalThis : self);
