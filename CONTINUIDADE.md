@@ -699,3 +699,9 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 ## 5.9.13 — "Lançar no Projudi" não reconhecia a tela de pré-análise (DV com zero)
 - Sintoma (07/12): processo 6213267-06…: o lançamento parou em "PASSO 1 · ABRIR A PRÉ-ANALISAR… não consegui abrir sozinha" com a pré-análise JÁ aberta. Causa: `lpNaPaginaPreAnalise` comparava só os dígitos soltos da tela; o Projudi mostra "6213267.6" (sem o zero do dígito verificador "06"), então `621326706` nunca aparecia. Bug ANTIGO (só aparece com DV < 10); `lancar-projudi.js` não foi alterado pelas versões 5.9.8–5.9.12 (dossiê).
 - Correção: também compara a forma normalizada (`padStart` como `lpChave`). Teste: `tests/lancar_pagina_preanalise.test.js` (falha no código antigo). Regra: sempre que comparar número de processo com texto da tela, normalizar o DV.
+
+## 5.9.14 — movimentação falsa (Mov. 72) e regras da tabela do Projudi
+- Sintoma (processo 6055610-35): a lista mostrava Mov. 72 ("online.html", págs. 130–131) que não existe no Projudi (última = 63), com texto sobre bairros. Causa provável: documento anexado que traz uma tela do Projudi com texto no formato de carimbo ("Processo: <outro número> Movimentacao 72 : …") — o carimbo era aceito de qualquer processo. Não foi conferido no PDF real.
+- Correções: (1) `textoDoPdf(bytes,{processo})`/`carimboDaPagina(t, cnj)` só aceitam carimbo com o número DESTE processo (`ocr.js` passa o CNJ); (2) `mesclarMovs`: com a tabela do Projudi carregada, ela manda — movimentação acima da última (maxTab) é descartada, e movimentação que o Projudi marca SEM arquivo (`comArquivos:false`) não herda páginas do PDF (fica "sem arquivo", não marcável).
+- Studio: a lista do Reavaliar usa a altura toda do painel (antes 42vh fixo, cortava a lista com espaço sobrando).
+- Testes: `tests/dossie_regras.test.js`, `tests/e2e_dossie.py`.

@@ -80,11 +80,13 @@
       for (const a of ((p && p.arquivos) || [])) if (!ar.some((x) => x.arq === a.arq)) ar.push({ arq: a.arq, nome: String(a.nome || ""), paginas: a.tot || a.n || 0, de: a.de, ate: a.ate, pgPdf: a.pgPdf, n: a.n, noPdf: true });
       return ar.sort((x, y) => x.arq - y.arq);
     };
-    for (const m of (movsProjudi || []).filter((x) => x && x.n)) {
-      const p = pdf.get(m.n); vistos.add(m.n); const ar = arquivosDe(m.arquivos, p);
+    const tab = (movsProjudi || []).filter((x) => x && x.n), maxTab = tab.reduce((t, x) => Math.max(t, x.n), 0);
+    for (const m of tab) {
+      const semArquivo = m.comArquivos === false && !(m.arquivos && m.arquivos.length);      // o Projudi diz que esta movimentação NÃO tem arquivo: páginas "dela" no PDF são texto de outro lugar (ou carimbo falso) e não entram
+      const p = semArquivo ? null : pdf.get(m.n); vistos.add(m.n); const ar = arquivosDe(m.arquivos, p);
       out.push({ mov: m.n, titulo: String(m.tipo || (p && p.titulo) || ""), complemento: String(m.complemento || ""), data: String(m.data || ""), usuario: String(m.usuario || ""), paginas: p ? p.paginas : 0, pgPdf: p ? p.pgPdf : 0, arquivos: ar, doProjudi: true, comArquivoNoProjudi: !!m.comArquivos || ar.length > 0 });
     }
-    for (const p of (listaPdf || [])) if (!vistos.has(p.mov)) out.push({ mov: p.mov, titulo: p.titulo || "", complemento: "", data: "", usuario: "", paginas: p.paginas, pgPdf: p.pgPdf, arquivos: arquivosDe([], p), doProjudi: false, comArquivoNoProjudi: true });
+    for (const p of (listaPdf || [])) if (!vistos.has(p.mov) && !(maxTab && p.mov > maxTab)) out.push({ mov: p.mov, titulo: p.titulo || "", complemento: "", data: "", usuario: "", paginas: p.paginas, pgPdf: p.pgPdf, arquivos: arquivosDe([], p), doProjudi: false, comArquivoNoProjudi: true });
     return out.sort((a, b) => a.mov - b.mov);
   }
   const api = { indiceDoTexto, trechosDoTexto, listaDeMovs, listaDeIdx, mesclarMovs, textoDasMovs, chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };

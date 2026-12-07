@@ -38,7 +38,7 @@ with sync_playwright() as p:
     ok(r["ok"] and r["comIndice"] and r["movs"][0]["arquivos"][0]["nome"] == "PETICAO INICIAL.pdf" and r["movs"][1]["arquivos"][0]["arq"] == 2, "com o índice do carimbo: nomes e números de arquivo vêm do próprio carimbo do Projudi")
     sw.evaluate("(p) => chrome.storage.local.set({ ['movs:' + p]: { movs: [{ n: 26, tipo: 'Decisão -> X', data: '01/02/2026', arquivos: ['a.pdf', 'DECISAO.pdf'], comArquivos: true }, { n: 2, tipo: 'Autos Conclusos', data: '01/01/2026' }] } })", PROC)
     r = pedir({"acao": "dossie-movs", "processo": PROC})(pgx)
-    ok(r["ok"] and r["doProjudi"] and [x["mov"] for x in r["movs"]] == [2, 14, 26, 30] and r["movs"][2]["arquivos"][1]["nome"] == "DECISAO.pdf" and r["movs"][0]["titulo"] == "Autos Conclusos", "com a tabela do Projudi guardada: lista igual à do Projudi (ordem crescente, nomes dos arquivos)")
+    ok(r["ok"] and r["doProjudi"] and [x["mov"] for x in r["movs"]] == [2, 14, 26] and r["movs"][2]["arquivos"][1]["nome"] == "DECISAO.pdf" and r["movs"][0]["titulo"] == "Autos Conclusos", "com a tabela do Projudi guardada: lista igual à do Projudi (ordem crescente, nomes dos arquivos)")
     r = pedir({"acao": "dossie-texto", "processo": PROC, "movs": [26]})(pgx)
     ok(r["ok"] and "deferido" in r["texto"] and "olá" not in r["texto"] and "fim" not in r["texto"], "texto só da movimentação escolhida")
     r = pedir({"acao": "dossie-texto", "processo": PROC, "movs": []})(pgx)
