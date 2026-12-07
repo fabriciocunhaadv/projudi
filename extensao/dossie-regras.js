@@ -89,6 +89,13 @@
     for (const p of (listaPdf || [])) if (!vistos.has(p.mov) && !(maxTab && p.mov > maxTab)) out.push({ mov: p.mov, titulo: p.titulo || "", complemento: "", data: "", usuario: "", paginas: p.paginas, pgPdf: p.pgPdf, arquivos: arquivosDe([], p), doProjudi: false, comArquivoNoProjudi: true });
     return out.sort((a, b) => a.mov - b.mov);
   }
-  const api = { indiceDoTexto, trechosDoTexto, listaDeMovs, listaDeIdx, mesclarMovs, textoDasMovs, chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };
+  /** Páginas do PDF (1 = primeira) que formam o RECORTE: as páginas das movimentações escolhidas + a capa/dados do processo (páginas sem movimentação). Sem índice, devolve null (o recorte não é possível). */
+  function paginasDoRecorte(idx, movs, total) {
+    if (!Array.isArray(idx) || !idx.length) return null;
+    const quer = new Set((Array.isArray(movs) ? movs : []).map(Number).filter((n) => n > 0)), set = new Set();
+    for (const x of idx) { if (!x || !x.g) continue; if (!x.mov || quer.has(x.mov)) set.add(x.g); }
+    const t = Number(total) || 0; return [...set].filter((g) => g >= 1 && (!t || g <= t)).sort((a, b) => a - b);
+  }
+  const api = { paginasDoRecorte, indiceDoTexto, trechosDoTexto, listaDeMovs, listaDeIdx, mesclarMovs, textoDasMovs, chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else g.DossieRegras = api;
 })(typeof globalThis !== "undefined" ? globalThis : self);

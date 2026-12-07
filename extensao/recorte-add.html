@@ -1,0 +1,13 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Enviar parte do processo — Conclusões Projudi</title>
+<link rel="stylesheet" href="tema.css">
+<link rel="stylesheet" href="tema-holo.css">
+<script src="tema-holo.js"></script>
+<style>body{font:14px system-ui,sans-serif;padding:16px 24px;max-width:680px;color:#222}.dica{color:#666;font-size:12px}.erro{color:#b00020;font-weight:700}button{font:inherit;font-weight:700;padding:8px 14px;border-radius:8px;border:0;background:#2563eb;color:#fff;cursor:pointer}button:disabled{opacity:.5}.caixa{border:2px solid #f59e0b;background:#fffbeb;border-radius:10px;padding:12px;margin:12px 0}@media (prefers-color-scheme:dark){body{background:#1c1d21;color:#e6e6e6}.dica{color:#aaa}.caixa{background:#3a2e12;border-color:#a16207}}</style></head>
+<body><h1 style="font-size:18px">Enviar parte do processo</h1>
+<p class="dica">Esta aba abre sozinha a pedido do Studio. Ela monta um PDF só com as movimentações escolhidas (ou o processo inteiro), a partir da cópia que a extensão já guardou, e coloca na esteira para o Agaia ou a IA escolhida. Depois fecha.</p>
+<div id="status">Preparando…</div>
+<div id="auth" class="caixa" hidden><p id="authTexto"></p><button id="btnAutorizar">Autorizar e continuar</button></div>
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="dossie-regras.js"></script>
+<script src="dossie-nucleo.js"></script>
+<script type="module" src="recorte-add.js"></script></body></html>

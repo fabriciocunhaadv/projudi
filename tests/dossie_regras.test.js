@@ -48,3 +48,6 @@ ok(carimbo("Processo: " + meu + " Movimentacao 56 : Decisao Arquivo 1: a.html - 
 ok(carimbo("texto do bairro... Processo: " + outro + " Movimentacao 72 : Decisao Arquivo 1: online.html - Pag.1/2", meu) === null, "carimbo de OUTRO processo (tela do Projudi dentro de um documento) é ignorado");
 ok(carimbo("Processo: " + outro + " Movimentacao 72 : Decisao Arquivo 1: online.html - Pag.1/2 ... Processo: " + meu + " Movimentacao 56 : Decisao Arquivo 1: a.html - Pag.2/3", meu).mov === 56, "com os dois na página, vale o do processo");
 console.log(falhas ? "FALHAS: " + falhas : "TUDO OK"); process.exit(falhas ? 1 : 0);
+// recorte: páginas das movimentações escolhidas + capa
+{ const R2 = require("../extensao/dossie-regras.js"); const ix = [{ g: 1, mov: 0 }, { g: 2, mov: 14 }, { g: 3, mov: 14 }, { g: 4, mov: 26 }, { g: 5, mov: 30 }];
+  assert.deepStrictEqual(R2.paginasDoRecorte(ix, [14, 30], 5), [1, 2, 3, 5]); assert.strictEqual(R2.paginasDoRecorte([], [14], 5), null); assert.deepStrictEqual(R2.paginasDoRecorte(ix, [26], 3), [1], "página acima do total é ignorada"); console.log("ok: recorte por movimentação"); }
