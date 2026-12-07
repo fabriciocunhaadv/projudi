@@ -1,4 +1,4 @@
-"""Painel Plus no tema holográfico (menu à esquerda, medidores circulares, vidro): liga sozinho, o botão Tema volta ao anterior, nada quebra. Uso: python tests/e2e_plus_holo.py  (SHOTS=<pasta> salva imagens)"""
+"""Painel Plus no tema holográfico (menu à esquerda, medidores circulares, vidro): liga sozinho, sem botão de trocar tema, nada quebra. Uso: python tests/e2e_plus_holo.py  (SHOTS=<pasta> salva imagens)"""
 import glob, os, shutil, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -26,11 +26,9 @@ with sync_playwright() as p:
     for aba in ("procs", "config", "analise"):
         pg.click(f"[data-testid=plus-aba-{aba}]"); pg.wait_for_timeout(300)
     pg.click("[data-testid=plus-aba-geral]"); pg.wait_for_timeout(200)
+    ok(pg.locator("[data-testid=plus-tema]").count()==0, "não existe botão de trocar tema")
+    ok(pg.locator("[data-testid=plus-painel-completo]").count()==0 and "Painel completo" not in pg.inner_text("body"), "não há mais Painel completo")
     if SHOTS: pg.screenshot(path=SHOTS + "/plus_holo.png", full_page=True)
-    pg.click("[data-testid=plus-tema]"); pg.wait_for_timeout(200); ok(not pg.evaluate("document.documentElement.hasAttribute('data-holo')"), "o botão Tema volta ao tema anterior")
-    pg.reload(); pg.wait_for_timeout(800); ok(not pg.evaluate("document.documentElement.hasAttribute('data-holo')"), "a escolha fica guardada")
-    if SHOTS: pg.screenshot(path=SHOTS + "/plus_antigo.png", full_page=True)
-    pg.click("[data-testid=plus-tema]"); pg.wait_for_timeout(200); ok(pg.evaluate("document.documentElement.hasAttribute('data-holo')"), "e liga de novo")
     pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(300)
     ok(pg.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1, "celular: sem rolagem lateral")
     if SHOTS: pg.screenshot(path=SHOTS + "/plus_holo_celular.png", full_page=True)

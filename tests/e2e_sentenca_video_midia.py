@@ -19,8 +19,9 @@ def pagina(linhas):
 function buscarArquivosMovimentacaoJSON(id) {{ setTimeout(() => {{ document.getElementById('pai_' + id).innerHTML = '<ul>' + (D[id] || []).map((n) => '<li><a href="/arq?n=' + n + '">' + n + '</a></li>').join('') + '</ul>'; }}, 150); }}</script></body></html>"""
 SIM = pagina([("Juntada -> Petição", "rol", ["rol.pdf"]), ("Mídia Publicada", "Envio de Mídia Gravada da Audiência de Instrução e Julgamento", ["video1.mp4", "video2.webm"])])
 TALVEZ = pagina([("Juntada -> Petição", "rol", ["rol.pdf"]), ("Audiência", "Audiência de Instrução e Julgamento realizada", ["ata.pdf"])])
+SENT = pagina([("Mídia Publicada", "Envio de Mídia Gravada da Audiência de Instrução e Julgamento", ["v.mp4"]), ("Audiência de Instrução e Julgamento", "Realizada com Sentença", ["ata.pdf"]), ("Julgamento -> Com Resolução do Mérito -> Procedência", "", []), ("Autos Conclusos", "P/ DESPACHO", [])])
 NAO = pagina([("Juntada -> Petição", "inicial", ["inicial.pdf"]), ("Despacho", "cite-se", [])])
-PAGINAS = {"/proc-sim": SIM, "/proc-talvez": TALVEZ, "/proc-nao": NAO, "/proc-pre": SIM}
+PAGINAS = {"/proc-sim": SIM, "/proc-talvez": TALVEZ, "/proc-nao": NAO, "/proc-pre": SIM, "/proc-sent": SENT}
 # "Projudi" de mentira: servidor HTTPS local (a aba escondida criada pela extensão não passa pelo roteamento do Playwright, então o nome do Projudi aponta para este servidor)
 abertas = []
 class H(BaseHTTPRequestHandler):
@@ -37,25 +38,33 @@ with sync_playwright() as p:
     B = "https://projudi.tjgo.jus.br"
     sw.evaluate("""(B) => { const pr = (proc, caminho, cls) => ({ processo: proc, url: B + caminho, classificador: cls });
       return chrome.storage.local.set({ estado: { status: 'ok', serventias: [{ serventia: 'Vara A', url: '', perfil: 'x', processos: {
-        naoAnalisadas: [pr('6000001.11', '/proc-sim', 'CONCLUSO PARA SENTENÇA'), pr('6000002.22', '/proc-talvez', 'AUTOS CONCLUSOS - Sentença'), pr('6000003.33', '/proc-nao', 'Aguardando designação')],
+        naoAnalisadas: [pr('6000001.11', '/proc-sim', 'CONCLUSO PARA SENTENÇA'), pr('6000002.22', '/proc-talvez', 'AUTOS CONCLUSOS - Sentença'), pr('6000003.33', '/proc-nao', 'Aguardando designação'), pr('6000005.55', '/proc-sent', 'AUTOS CONCLUSOS')],
         preAnalisadas: [pr('6000004.44', '/proc-pre', 'PRÉ-ANALISADO')] } }] } }); }""", B)
     pg = ctx.new_page(); erros = []; pg.on("pageerror", lambda e: erros.append(str(e)[:200])); pg.goto(f"chrome-extension://{eid}/sentenca-video.html"); pg.wait_for_timeout(1200)
     ok(pg.locator("[data-testid=sv-lista] tr").count() == 0 and "ainda não verifiquei" in pg.inner_text("[data-testid=sv-lista]").lower(), "antes de procurar: não despeja todos os processos; pede para procurar as mídias")
-    ok("3 ainda não verificados" in pg.inner_text("[data-testid=sv-resumo]"), "o resumo diz quantos faltam verificar (só os 3 não analisados; o pré-analisado nem entra)")
+    ok("4 ainda não verificados" in pg.inner_text("[data-testid=sv-resumo]"), "o resumo diz quantos faltam verificar (só os 4 não analisados; o pré-analisado nem entra)")
     pg.click("[data-testid=sv-procurar]"); pg.wait_for_function("() => document.querySelector('[data-testid=sv-resumo]').textContent.includes('0 ainda não verificados')", timeout=90000)
     linhas = pg.evaluate("() => [...document.querySelectorAll('[data-testid=sv-lista] tr')].slice(1).map((r) => r.innerText.replace(/\\s+/g, ' ').trim())")
-    ok(len(linhas) == 2, f"só 2 aparecem (com mídia e em dúvida): {linhas}")
+    ok(len(linhas) == 3, f"só 3 aparecem (com mídia, em dúvida e o já sentenciado): {linhas}")
     ok(any("6000001.11" in l and "Contém mídia da audiência (2)" in l for l in linhas), "o com vídeo mostra “Contém mídia da audiência (2)” junto do classificador")
     ok(any("6000002.22" in l and "Verificar se a mídia foi inserida" in l for l in linhas), "o em dúvida mostra “Verificar se a mídia foi inserida”")
     ok(all("6000003.33" not in l and "6000004.44" not in l for l in linhas), "o sem mídia e o pré-analisado NÃO aparecem")
+    ok(any("6000005.55" in l and "Já sentenciado" in l and "não está aguardando sentença" in l for l in linhas), "o que já tem sentença avisa: já sentenciado, não aguarda sentença")
+    ok(not any("6000001.11" in l and "Já sentenciado" in l for l in linhas), "o que está aguardando sentença NÃO tem o aviso")
+    ok(pg.locator("tr:has-text('6000005.55') input.sel").is_disabled(), "o já sentenciado não pode ser marcado")
+    pg.click("[data-testid=sv-todos]") if pg.locator("[data-testid=sv-todos]").count() else pg.click("#todos"); ok(pg.locator("tr:has-text('6000005.55') input.sel").is_checked() is False and pg.locator("input.sel:checked").count() == 2, "“Marcar todos” pula o já sentenciado")
+    pg.click("#nenhum")
+    antes = len(ctx.pages)
+    with ctx.expect_page() as nova: pg.click("tr:has-text('6000001.11') .olho")
+    nv = nova.value; nv.wait_for_timeout(500); ok("/proc-sim" in nv.url, f"o olhinho abre o processo numa janela própria: {nv.url}"); nv.close()
     ok(all("Não analisada" in l for l in linhas), "todos são não analisados")
     ok("1 sem mídia (ocultos)" in pg.inner_text("[data-testid=sv-resumo]"), f"o resumo conta o oculto: {pg.inner_text('[data-testid=sv-resumo]')}")
     ok("/proc-pre" not in abertas, "a extensão nem abriu o processo pré-analisado")
-    ok(sorted(set(abertas)) == ["/proc-nao", "/proc-sim", "/proc-talvez"], f"abriu cada não analisado uma vez: {sorted(set(abertas))}")
+    ok(sorted(set(abertas)) == ["/proc-nao", "/proc-sent", "/proc-sim", "/proc-talvez"], f"abriu cada não analisado uma vez: {sorted(set(abertas))}")
     ok(not any("projudi.tjgo.jus.br/proc" in pg_.url for pg_ in ctx.pages), "as abas escondidas foram fechadas")
-    pg.check("input.sel >> nth=0"); ok(pg.locator("[data-testid=sv-sentenciar]").is_enabled(), "marcar um processo liga o botão de sentenciar")
+    pg.check("input.sel:not([disabled]) >> nth=0"); ok(pg.locator("[data-testid=sv-sentenciar]").is_enabled(), "marcar um processo liga o botão de sentenciar")
     abertas.clear(); pg.reload(); pg.wait_for_timeout(1200)
-    ok(pg.locator("[data-testid=sv-lista] tr").count() == 3 and not abertas, "ao reabrir a página os resultados ficam guardados (não abre os processos de novo)")
+    ok(pg.locator("[data-testid=sv-lista] tr").count() == 4 and not abertas, "ao reabrir a página os resultados ficam guardados (não abre os processos de novo)")
     ok(erros == [], f"sem erros na página {erros}")
     ctx.close()
 print("FALHAS:", falhas); raise SystemExit(1 if falhas else 0)

@@ -74,7 +74,12 @@ export async function sondarMidiasNaAba(tabId) {
     const linhas = [...document.querySelectorAll("#tabListaProcesso tr[movi_codigo]")];
     if (!linhas.length) return null;
     const EXT = /\.(mp4|m4v|webm|mkv|mov|avi|wmv|3gp|mp3|m4a|wav|ogg|oga|opus|aac|flac)$/i, FORTE = /m[ií]dia|grava[cç][aã]o/i, AIJ = /instru[cç][aã]o\s+e\s+julgamento|audi[eê]ncia.{0,40}realizada|realizada.{0,40}audi[eê]ncia/i, out = [];
-    let candForte = 0, candAij = 0;
+    let candForte = 0, candAij = 0, sentenca = null;
+    const SENT = /^\s*(julgamento\b|senten[cç]a\b|transitado em julgado|homologa[cç][aã]o de acordo)/i, CUMPR = /cumprimento de senten[cç]a/i;
+    for (const tr of linhas) {      // a movimentação de sentença MAIS RECENTE (a tabela vem da mais nova para a mais antiga)
+      const tipo = (tr.querySelector(".filtro_tipo_movimentacao")?.textContent || "").trim(), texto = (tr.children[1]?.textContent || "").trim();
+      if (SENT.test(tipo) || SENT.test(texto) || CUMPR.test(texto)) { sentenca = { mov: parseInt(tr.children[0]?.textContent, 10), tipo: (tipo || texto).replace(/\s+/g, " ").slice(0, 80), data: (tr.children[2]?.textContent || "").trim().slice(0, 10) }; break; }
+    }
     const colher = (tr, n, tipo) => { const filha = tr.nextElementSibling; if (!filha) return 0; let c = 0; filha.querySelectorAll("a[href]").forEach((a) => { const nome = (a.textContent || "").trim(); if (EXT.test(nome) && !out.some((o) => o.nome === nome && o.mov === n)) { out.push({ nome, mov: n, tipo }); c++; } }); return c; };
     for (const tr of linhas) {
       const tipo = (tr.querySelector(".filtro_tipo_movimentacao")?.textContent || "").trim(), n = parseInt(tr.children[0]?.textContent, 10), texto = (tr.children[1]?.textContent || "");
@@ -85,9 +90,9 @@ export async function sondarMidiasNaAba(tabId) {
       ancora.click();
       for (let k = 0; k < 24; k++) { await dorme(250); if (colher(tr, n, tipo)) break; }
     }
-    return { linhas: linhas.length, candForte, candAij, midias: out };
+    return { linhas: linhas.length, candForte, candAij, midias: out, sentenca };
   } }).catch(() => []);
   const ok = (r || []).map((x) => x.result).filter(Boolean);
   if (!ok.length) return null;
-  return ok.reduce((a, b) => ({ linhas: Math.max(a.linhas, b.linhas), candForte: Math.max(a.candForte, b.candForte), candAij: Math.max(a.candAij, b.candAij), midias: [...a.midias, ...b.midias.filter((m) => !a.midias.some((x) => x.nome === m.nome && x.mov === m.mov))] }));
+  return ok.reduce((a, b) => ({ linhas: Math.max(a.linhas, b.linhas), candForte: Math.max(a.candForte, b.candForte), candAij: Math.max(a.candAij, b.candAij), sentenca: a.sentenca || b.sentenca || null, midias: [...a.midias, ...b.midias.filter((m) => !a.midias.some((x) => x.nome === m.nome && x.mov === m.mov))] }));
 }

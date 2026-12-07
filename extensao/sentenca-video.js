@@ -24,12 +24,14 @@ function candidatos() {      // cada processo uma vez (dois perfis na mesma unid
 }
 const regDe = (p) => { const r = sondagens[chaveSondagem(p.processo)]; return SR.vale(r) ? r : null; };
 const noFiltro = () => { const f = $("serv").value, q = $("busca").value.replace(/\D/g, ""); return candidatos().filter((p) => (!f || p.serventia === f) && (!q || String(p.processo).replace(/\D/g, "").includes(q))); };
+const sentDe = (p) => regDe(p)?.sentenciado || null;
 const filtrados = () => noFiltro().filter((p) => SR.aparece(regDe(p)));      // só aparece quem tem mídia da audiência (ou dúvida a verificar)
+const seloSent = (x) => `<br><span class="etq er" title="Movimentação ${esc(x.mov)}: ${esc(x.tipo)}">⛔ Já sentenciado${x.data ? " em " + esc(x.data) : ""} (Mov. ${esc(x.mov)}) — não está aguardando sentença</span>`;
 const selo = (r) => r.estado === "sim" ? `<span class="etq ok" title="${esc(r.motivo)}">🎥 Contém mídia da audiência${r.n > 1 ? " (" + r.n + ")" : ""}</span>` : `<span class="etq av" title="${esc(r.motivo)}">⚠ Verificar se a mídia foi inserida</span>`;
 function resumo() {
-  const l = noFiltro(), c = { sim: 0, talvez: 0, nao: 0, erro: 0, falta: 0 };
-  for (const p of l) { const r = regDe(p); if (!r) c.falta++; else c[r.estado]++; }
-  $("resumoMidia").textContent = !l.length ? "" : `${c.sim} com mídia · ${c.talvez} para verificar · ${c.nao} sem mídia (ocultos)${c.erro ? ` · ${c.erro} não consegui ler` : ""} · ${c.falta} ainda não verificados`;
+  const l = noFiltro(), c = { sim: 0, talvez: 0, nao: 0, erro: 0, falta: 0, sent: 0 };
+  for (const p of l) { const r = regDe(p); if (!r) c.falta++; else { c[r.estado]++; if (r.sentenciado && SR.aparece(r)) c.sent++; } }
+  $("resumoMidia").textContent = !l.length ? "" : `${c.sim} com mídia · ${c.talvez} para verificar · ${c.nao} sem mídia (ocultos)${c.sent ? ` · ${c.sent} já sentenciado(s) (não marcáveis)` : ""}${c.erro ? ` · ${c.erro} não consegui ler` : ""} · ${c.falta} ainda não verificados`;
   $("procurar").disabled = sondando || !(c.falta || c.erro);
 }
 function desenhar() {
@@ -40,11 +42,13 @@ function desenhar() {
   const faltam = noFiltro().filter((p) => !regDe(p)).length;
   if (!l.length) $("lista").innerHTML = `<div class="vazio">${!estado ? "Ainda não há a lista de conclusos. Clique em “↻ Atualizar conclusos” (com o Projudi logado em outra aba)." : !noFiltro().length ? "Nenhum processo concluso NÃO analisado neste filtro." : faltam ? `Ainda não verifiquei se estes ${faltam} processo(s) não analisado(s) têm a mídia da audiência. Clique em “🔎 Procurar mídias da audiência”.` : "Nenhum dos processos não analisados tem mídia da audiência (ou dúvida a verificar)."}</div>`;
   else $("lista").innerHTML = `<table><tr><th></th><th>Processo</th><th>Serventia</th><th>Situação</th><th>Classificador e mídia</th></tr>${l.map((p) =>
-    `<tr><td><input type="checkbox" class="sel" data-k="${esc(p.processo)}" ${marcados.has(p.processo) ? "checked" : ""} aria-label="Marcar ${esc(p.processo)}"></td><td><a href="${esc(link(p.url))}" target="_blank"><b>${esc(p.processo)}</b></a></td><td>${esc(p.serventia)}</td><td><span class="etq ${p.tipo === "preAnalisadas" ? "az" : "av"}">${ROTULO[p.tipo]}</span></td><td>${esc(p.classificador || "")}<br>${selo(regDe(p))}</td></tr>`).join("")}</table>`;
+    `<tr><td><input type="checkbox" class="sel" data-k="${esc(p.processo)}" ${sentDe(p) ? "disabled" : marcados.has(p.processo) ? "checked" : ""} aria-label="Marcar ${esc(p.processo)}"></td><td><a href="${esc(link(p.url))}" target="_blank"><b>${esc(p.processo)}</b></a> <button type="button" class="olho" data-url="${esc(link(p.url))}" title="Abrir o processo no Projudi numa janela grande, para conferir" aria-label="Ver o processo ${esc(p.processo)} no Projudi" data-testid="sv-olho">👁</button></td><td>${esc(p.serventia)}</td><td><span class="etq ${p.tipo === "preAnalisadas" ? "az" : "av"}">${ROTULO[p.tipo]}</span></td><td>${esc(p.classificador || "")}<br>${selo(regDe(p))}${sentDe(p) ? seloSent(sentDe(p)) : ""}</td></tr>`).join("")}</table>`;
   document.querySelectorAll(".sel").forEach((c) => (c.onchange = () => { c.checked ? marcados.add(c.dataset.k) : marcados.delete(c.dataset.k); atualizarBotao(); }));
+  document.querySelectorAll(".olho").forEach((b) => (b.onclick = () => abrirJanela(b.dataset.url)));
   atualizarBotao(); resumo();
 }
-function atualizarBotao() { const n = filtrados().filter((p) => marcados.has(p.processo)).length; $("video").disabled = !n; $("qtd").textContent = n ? `${n} processo(s) marcado(s)` : ""; }
+function abrirJanela(url) { if (!url) return; chrome.windows.create({ url, type: "popup", width: Math.min(1400, screen.availWidth - 40), height: Math.min(950, screen.availHeight - 40), left: 20, top: 20 }).catch(() => chrome.tabs.create({ url })); }
+function atualizarBotao() { const n = filtrados().filter((p) => !sentDe(p) && marcados.has(p.processo)).length; $("video").disabled = !n; $("qtd").textContent = n ? `${n} processo(s) marcado(s)` : ""; }
 async function carregarPrompts() {
   const sel = $("promptVideo"), guardado = (await chrome.storage.local.get("pauta_video_prompt")).pauta_video_prompt || "", atual = sel.value || guardado;
   let lista = [];
@@ -54,7 +58,7 @@ async function carregarPrompts() {
   if (atual && lista.includes(atual)) sel.value = atual;
 }
 $("video").onclick = async () => {
-  const sel = filtrados().filter((p) => marcados.has(p.processo));
+  const sel = filtrados().filter((p) => !sentDe(p) && marcados.has(p.processo));
   if (!sel.length) { $("msg").textContent = "Marque ao menos um processo concluso."; return; }
   const manual = $("promptVideo").value.trim(); await chrome.storage.local.set({ pauta_video_prompt: manual });
   // prompt de cada processo: o campo (se preenchido) vale para todos; senão, o prompt da SERVENTIA (cadastrado no Painel) ou a sugestão pelo nome da serventia
@@ -84,7 +88,7 @@ $("procurar").onclick = async () => {
 $("parar").onclick = () => { parar = true; };
 $("promptVideoRec").onclick = () => void carregarPrompts();
 $("serv").onchange = $("busca").oninput = desenhar;
-$("todos").onclick = () => { filtrados().forEach((p) => marcados.add(p.processo)); desenhar(); };
+$("todos").onclick = () => { filtrados().filter((p) => !sentDe(p)).forEach((p) => marcados.add(p.processo)); desenhar(); };
 $("nenhum").onclick = () => { marcados.clear(); desenhar(); };
 $("atualizar").onclick = () => { chrome.runtime.sendMessage({ acao: "verificar" }); $("msg").textContent = "Lendo o Projudi… (a lista aparece sozinha quando terminar; o Projudi precisa estar logado em outra aba)."; };
 (async () => {

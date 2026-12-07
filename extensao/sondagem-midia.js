@@ -21,5 +21,5 @@ export async function sondarProcesso(url, limiteMs = 45_000) {
   } catch (e) { return { estado: "erro", n: 0, motivo: String(e?.message || e).slice(0, 120), em: Date.now() }; }
   finally { if (aba) chrome.tabs.remove(aba.id).catch(() => {}); }
 }
-export async function lerSondagens() { const g = await chrome.storage.local.get(null), out = {}; for (const k of Object.keys(g)) if (k.startsWith("sv_midia_")) out[k] = g[k]; for (const k of Object.keys(g)) if (k.startsWith("midias_") && g[k]?.meta?.length) out["sv_midia_" + k.slice(7)] = { estado: "sim", n: g[k].meta.length, motivo: "vídeos já guardados neste computador", em: Date.now() }; return out; }
+export async function lerSondagens() { const g = await chrome.storage.local.get(null), out = {}; for (const k of Object.keys(g)) if (k.startsWith("sv_midia_")) out[k] = g[k]; for (const k of Object.keys(g)) if (k.startsWith("midias_") && g[k]?.meta?.length) out["sv_midia_" + k.slice(7)] = { v: 2, estado: "sim", n: g[k].meta.length, sentenciado: out["sv_midia_" + k.slice(7)]?.sentenciado || null, motivo: "vídeos já guardados neste computador", em: Date.now() }; return out; }
 export const guardarSondagem = (chave, reg) => chrome.storage.local.set({ [chave]: reg });

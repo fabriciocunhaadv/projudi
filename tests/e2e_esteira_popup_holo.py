@@ -1,4 +1,4 @@
-"""Esteira e janelinha no tema holográfico: liga sozinho, medidores com a contagem da esteira, botão Tema, sem rolagem lateral, sem erros. Uso: python tests/e2e_esteira_popup_holo.py (SHOTS=<pasta>)"""
+"""Esteira e janelinha no tema holográfico: liga sozinho, medidores com a contagem da esteira, sem botão de tema, sem rolagem lateral, sem erros. Uso: python tests/e2e_esteira_popup_holo.py (SHOTS=<pasta>)"""
 import glob, os, shutil, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -22,8 +22,6 @@ with sync_playwright() as p:
     ok(pg.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1, "esteira: sem rolagem lateral")
     cor = pg.evaluate("() => getComputedStyle(document.querySelector('td.e-erro')).color"); ok(cor != "rgb(176, 0, 32)", f"esteira: cor do erro legível no escuro ({cor})")
     if SHOTS: pg.screenshot(path=SHOTS + "/esteira_holo.png", full_page=True)
-    pg.click("[data-testid=esteira-tema]"); pg.wait_for_timeout(200); ok(not pg.evaluate("document.documentElement.hasAttribute('data-holo')") and not pg.locator("#kpisEsteira").is_visible(), "esteira: o botão Tema volta ao anterior (e some o resumo em medidores)")
-    pg.click("[data-testid=esteira-tema]"); pg.close()
     po = ctx.new_page(); po.on("pageerror", lambda e: erros.append(str(e)[:200])); po.set_viewport_size({"width": 360, "height": 800}); po.goto(f"chrome-extension://{eid}/popup.html"); po.wait_for_timeout(1500)
     ok(po.evaluate("document.documentElement.hasAttribute('data-holo')"), "janelinha: o tema holográfico liga sozinho")
     v = po.evaluate("() => [...document.querySelectorAll('#kpisPopup .cartao b')].map((b) => b.textContent)"); ok(v == ["0", "0", "3", "1"], f"janelinha: medidores = {v}")

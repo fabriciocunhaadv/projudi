@@ -22,7 +22,6 @@ const FERRAMENTAS_BASE = [
   { t: "Processos do Projudi", d: "Tabelas, fila única e CSV", aba: "procs" },
   { t: "Minhas serventias", d: "Onde trabalho e os prompts", aba: "config" },
   { t: "Esteira de minutas", d: "Conferir e lançar no Projudi", href: "esteira.html" },
-  { t: "Painel completo", d: "Todas as listas do Projudi", href: "painel.html" },
   { t: "SEEU", d: "Painel independente do SEEU", href: "seeu.html" },
   { t: "Pauta de audiências", d: "Ler e imprimir a pauta", href: "pauta.html" },
   { t: "Sentenciar com vídeo", d: "Conclusos com mídia da audiência", href: "sentenca-video.html" },

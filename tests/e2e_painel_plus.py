@@ -71,10 +71,10 @@ with sync_playwright() as p:
     pg.click(f"[data-abrir='{A}']"); lp = pg.inner_text("[data-testid=plus-serventias]"); assert "6000000-01" in lp and "6000001-02" in lp and "pré-analisada" in lp and "Decisão" in lp, lp
     pg.click(f"[data-abrir='{A}']"); assert "6000000-01" not in pg.inner_text("[data-testid=plus-serventias]"), "dobra de novo"
     # 10) ferramentas: todos os atalhos da extensão num lugar só
-    tiles = pg.locator("[data-testid=plus-ferramentas] .tile"); assert tiles.count() == 13, tiles.count()
+    tiles = pg.locator("[data-testid=plus-ferramentas] .tile"); assert tiles.count() == 12, tiles.count()
     txt = pg.inner_text("[data-testid=plus-ferramentas]")
-    for nome in ["Mandar para análise", "Esteira de minutas", "Painel completo", "SEEU", "Pauta de audiências", "Sentenciar com vídeo", "PDF com OCR", "PDF para texto", "Ferramentas", "Abrir o Studio", "Processos do Projudi", "Minhas serventias", "Modelos do Projudi"]: assert nome in txt, nome
-    hrefs = [tiles.nth(i).get_attribute("href") for i in range(13)]; assert "sentenca-video.html" in hrefs and "pauta.html" in hrefs and "seeu.html" in hrefs and "ocr.html" in hrefs and "texto.html" in hrefs, hrefs
+    for nome in ["Mandar para análise", "Esteira de minutas", "SEEU", "Pauta de audiências", "Sentenciar com vídeo", "PDF com OCR", "PDF para texto", "Ferramentas", "Abrir o Studio", "Processos do Projudi", "Minhas serventias", "Modelos do Projudi"]: assert nome in txt, nome
+    hrefs = [tiles.nth(i).get_attribute("href") for i in range(12)]; assert "sentenca-video.html" in hrefs and "pauta.html" in hrefs and "seeu.html" in hrefs and "ocr.html" in hrefs and "texto.html" in hrefs, hrefs
     pg.screenshot(path="/tmp/claude-0/work/mob/plus_ferr.png", full_page=True)
     # 10b) o que veio do painel completo: urgentes/ocultar, classificadores, aba Processos, aba Minhas serventias, CSV
     assert "urgentes" in pg.inner_text("[data-testid=plus-serventias]").lower() and pg.locator("[data-ocultar-serv]").count() == 2

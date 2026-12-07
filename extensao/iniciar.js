@@ -87,7 +87,7 @@ function stepper() {
   return '<div class="st5">' + NOMES.map((n, i) => { const k = i + 1, c = k < passo ? "ok" : k === passo ? "on" : ""; return `<div class="d ${c}"><b>${k < passo ? "✓" : k}</b>${n}</div>${k < 6 ? `<div class="ln ${k < passo ? "ok" : ""}"></div>` : ""}`; }).join("") + "</div>";
 }
 function moldura(titulo, sub, corpo, { voltar = true, continuar = "Continuar →", pode = true, extra = "" } = {}) {
-  return `<div class="hd"><div class="logo"></div><h1>Conclusões Projudi <small>· Inicie aqui</small></h1><span class="sp"></span><button class="btn" data-acao="painel" style="font-size:13px;padding:7px 12px">Abrir painel completo</button></div>` + stepper() +
+  return `<div class="hd"><div class="logo"></div><h1>Conclusões Projudi <small>· Inicie aqui</small></h1><span class="sp"></span></div>` + stepper() +
     `<div class="card"><h2>${titulo}</h2><p class="sub">${sub}</p>${corpo}${aviso ? `<div class="aviso" data-testid="iniciar-aviso">${aviso}</div>` : ""}<div class="ft">${voltar ? '<button class="btn" data-acao="voltar">← Voltar</button>' : ""}<span class="sp"></span>${extra}${continuar ? `<button class="btn p big" data-acao="continuar" ${pode ? "" : "disabled"}>${continuar}</button>` : ""}</div></div>`;
 }
 
@@ -174,7 +174,7 @@ function telaPasso4() {      // o que fazer com eles, e PARA ONDE vai
     (modo === "agaia" ? `<input data-promptagaia="${esc(s.serventia)}" value="${esc(automacao[s.serventia]?.promptAgaia || "")}" placeholder="nome IGUAL ao cadastrado no Agaia">` : `<input data-prompt="${esc(s.serventia)}" list="dlPrompts" value="${esc(promptDe(s.serventia))}" placeholder="escolha ou digite o prompt desta serventia no Studio">`) + `</div>`).join("") : "";
   const agaiaAviso = modo === "agaia" ? '<div class="line w" data-testid="iniciar-aviso-agaia">⚠️ <span><b>O nome do prompt tem de ser IGUAL ao cadastrado no Agaia</b> (mesmas letras, acentos e espaços; o ideal é copiar e colar). Em branco, vale o prompt do Studio.</span></div>' : "";
   const lupaAviso = modo === "lupa" ? `<div class="line ${nPre ? "" : "w"}" data-testid="iniciar-aviso-lupa">🔎 <span>${nPre ? `A Lupa usa só os processos <b>pré-analisados</b> (os que já têm a minuta do assessor): <b>${dig(nPre)}</b> dos ${dig(sel.length)} marcados.` : "Nenhum processo pré-analisado está marcado. Volte ao passo 3 e marque ao menos um."}</span></div>` : "";
-  const iaExtra = modo === "ia" ? `<div class="line">🌐 <span>IA: <select data-iaid>${Object.entries(SITES_IA).map(([k, v]) => `<option value="${k}" ${iaId === k ? "selected" : ""}>${v}</option>`).join("")}</select> <button class="btn" data-acao="iaperm" style="padding:5px 10px;font-size:13px">Autorizar este site</button> <small id="iaMsg" style="color:var(--mut)">Entre na IA no Chrome (login) antes de começar.</small></span></div>` : "";
+  const iaExtra = modo === "ia" ? `<div class="line">🌐 <span>IA: <select data-iaid>${Object.entries(SITES_IA).map(([k, v]) => `<option value="${k}" ${iaId === k ? "selected" : ""}>${v}</option>`).join("")}</select> <button class="btn" data-acao="iaperm" style="padding:5px 10px;font-size:13px">Autorizar este site</button> <button class="btn" data-acao="iadiag" data-testid="iniciar-ia-diag" style="padding:5px 10px;font-size:13px">Diagnosticar tela da IA</button> <small id="iaMsg" style="color:var(--mut)">Entre na IA no Chrome (login) antes de começar.</small></span></div>` : "";
   const entradaExtra = ["studio", "lupa", "ia"].includes(modo) ? `<div class="line">📄 <span>Enviar os autos como: <select data-entrada><option value="pdf" ${entrada === "pdf" ? "selected" : ""}>PDF (arquivo completo)</option><option value="txt" ${entrada === "txt" ? "selected" : ""}>texto extraído do PDF com OCR (mais rápido)</option></select></span></div>` : "";
   return moldura("Passo 4 de 6 · O que fazer com eles?", `Você marcou <b>${dig(sel.length)}</b> processo${sel.length === 1 ? "" : "s"}. Escolha como analisar e <b>para onde</b> o resultado vai.`,
     `<h3 class="gh">Analisar no Studio <small>(baixa o PDF com OCR e envia)</small></h3><div class="opts">${noStudio.map(card).join("")}</div>` +
@@ -253,12 +253,12 @@ document.addEventListener("click", async (e) => {
   else if (d.acao === "verificar") { chrome.runtime.sendMessage({ acao: "verificar" }); }
   else if (d.acao === "marcartodos") { for (const p of todosCand().filter(noFiltro)) excl.delete(p.processo); }
   else if (d.acao === "desmarcartodos") { for (const p of todosCand().filter(noFiltro)) excl.add(p.processo); }
+  else if (d.acao === "iadiag") { const m = document.getElementById("iaMsg"); if (m) m.textContent = "Olhando a tela…"; try { const r = await (await import("./ia-externa-cliente.js")).diagnosticarIa(iaId); if (m) m.textContent = (r.pronto ? "✅ Pronto: " : "⚠ Atenção: ") + `caixa: ${r.compositor || "NÃO achada"}; anexar: ${r.botaoAnexar || r.campoArquivo || "NÃO achado"}; enviar: ${r.botaoEnviar || "(só aparece com texto)"}; logado: ${r.logado ? "sim" : "NÃO"}${r.bloqueio ? "; captcha!" : ""}.`; } catch (err) { if (m) m.textContent = "Erro: " + err.message; } return; }
   else if (d.acao === "iaperm") { const m = document.getElementById("iaMsg"); const ok = await (await import("./ia-externa-cliente.js")).pedirPermissao(iaId).catch(() => false); if (m) m.textContent = ok ? `${SITES_IA[iaId]} autorizado.` : "Autorização negada."; return; }
   else if (d.acao === "vertodas") verTodas = !verTodas;
   else if (d.acao === "veroc") verOcultas = !verOcultas;
   else if (d.acao === "voltar") { passo = Math.max(1, passo - 1); aviso = ""; }
   else if (d.acao === "acompanhar") passo = 6;
-  else if (d.acao === "painel") { chrome.tabs.create({ url: chrome.runtime.getURL("painel.html") }); return; }
   else if (d.acao === "esteira") { chrome.tabs.create({ url: chrome.runtime.getURL("esteira.html") }); return; }
   else if (d.acao === "studio") { chrome.tabs.create({ url: STUDIO_URL }); return; }
   else if (d.acao === "continuar") {
