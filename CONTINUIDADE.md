@@ -685,3 +685,7 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - **Privacidade:** o texto do OCR só sai da extensão quando o usuário clica em "Reavaliar" no Studio.
 - Lição repetida: conferir SEMPRE que `publicacao/projudi-extensao-<versão>.zip` existe depois de `empacotar.py` (não usar `| tail -1` para esconder recusa).
 
+
+## 5.9.11 — lista de movimentações idêntica à do Projudi
+- `dossie-movs` agora junta a TABELA DO PROJUDI guardada em `movs:<processo>` (tipo, data, nomes dos arquivos na ordem da tela = Arq. 1, 2, 3…; lida por `mov-diag.js`) com as páginas do PDF (`[Página G de N | Mov. X, Arq. Y, Pág. P/T]`, T = total de páginas do arquivo): `DossieRegras.mesclarMovs`. Ordem crescente, inclui movimentações sem arquivo (não marcáveis). Sem a tabela (tela do processo nunca aberta neste navegador) usa só o PDF e a resposta traz `doProjudi:false`.
+- Testes: `tests/dossie_regras.test.js`, `tests/e2e_dossie.py`.

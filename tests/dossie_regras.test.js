@@ -26,4 +26,9 @@ ok(L[1].mov === 26 && L[1].arquivos[0].arq === 2 && L[1].pgPdf === 3 && L[1].pag
 ok(R.textoDasMovs(T, [26]).texto.includes("Movimentação 26") && !R.textoDasMovs(T, [26]).texto.includes("olá") && !R.textoDasMovs(T, [26]).texto.includes("Mov. 30"), "texto só das movimentações escolhidas");
 ok(R.textoDasMovs(T, []).texto === T && R.textoDasMovs(T, null).texto === T, "sem escolha = todas");
 ok(R.textoDasMovs(T, [], 120).cortado === true && R.listaDeMovs("").length === 0, "limite de tamanho avisa que cortou; texto vazio não quebra");
+const MM = R.mesclarMovs(R.listaDeMovs(T), [{ n: 26, tipo: "Decisão -> X", data: "01/02/2026", arquivos: ["a.pdf", "DECISAO.pdf"], comArquivos: true }, { n: 2, tipo: "Autos Conclusos", data: "x" }, { n: 14, tipo: "Petição Enviada", arquivos: ["PETICAO.pdf"], comArquivos: true }]);
+ok(MM.map((x) => x.mov).join() === "2,14,26,30", "lista mesclada em ordem crescente, com as movimentações sem arquivo e as que só o PDF mostra");
+ok(MM[1].titulo === "Petição Enviada" && MM[1].arquivos[0].nome === "PETICAO.pdf" && MM[1].arquivos[0].paginas === 2, "nome do arquivo, título e data vêm da tabela do Projudi; páginas do arquivo vêm do PDF");
+ok(MM[2].arquivos.length === 2 && MM[2].arquivos[0].noPdf === false && MM[2].arquivos[1].pgPdf === 3 && MM[0].arquivos.length === 0, "arquivo que não está no PDF fica marcado; movimentação sem arquivo fica vazia");
+ok(R.mesclarMovs(R.listaDeMovs(T), []).map((x) => x.mov).join() === "14,26,30", "sem a tabela do Projudi, usa só o PDF");
 console.log(falhas ? "FALHAS: " + falhas : "TUDO OK"); process.exit(falhas ? 1 : 0);

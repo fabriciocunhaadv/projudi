@@ -33,10 +33,10 @@
   }
   /** Pedaços do texto do OCR, um por página do PDF (cada um começa no marcador "[Página G de N | Mov. X, Arq. Y, Pág. P/T]"). Página sem carimbo herda a movimentação/arquivo da anterior. */
   function trechosDoTexto(texto) {
-    const t = String(texto || ""), re = /\[Página\s+(\d{1,5})\s+de\s+\d{1,5}(?:\s*\|\s*Mov\.\s*(\d{1,5})(?:,\s*Arq\.\s*(\d{1,4}),\s*Pág\.\s*(\d{1,5})\/\d{1,5})?)?\]/g, marcas = []; let m;
-    while ((m = re.exec(t)) && marcas.length < 20000) marcas.push({ g: +m[1], mov: m[2] ? +m[2] : 0, arq: m[3] ? +m[3] : 0, pag: m[4] ? +m[4] : 0, ini: m.index });
+    const t = String(texto || ""), re = /\[Página\s+(\d{1,5})\s+de\s+\d{1,5}(?:\s*\|\s*Mov\.\s*(\d{1,5})(?:,\s*Arq\.\s*(\d{1,4}),\s*Pág\.\s*(\d{1,5})\/(\d{1,5}))?)?\]/g, marcas = []; let m;
+    while ((m = re.exec(t)) && marcas.length < 20000) marcas.push({ g: +m[1], mov: m[2] ? +m[2] : 0, arq: m[3] ? +m[3] : 0, pag: m[4] ? +m[4] : 0, tot: m[5] ? +m[5] : 0, ini: m.index });
     let mov = 0, arq = 0;
-    return marcas.map((x, i) => { if (x.mov) { mov = x.mov; arq = x.arq || 0; } return { g: x.g, mov, arq: x.mov ? x.arq : arq, pag: x.pag, texto: t.slice(x.ini, i + 1 < marcas.length ? marcas[i + 1].ini : t.length) }; }).filter((x) => x.mov);
+    return marcas.map((x, i) => { if (x.mov) { mov = x.mov; arq = x.arq || 0; } return { g: x.g, mov, arq: x.mov ? x.arq : arq, pag: x.pag, tot: x.tot, texto: t.slice(x.ini, i + 1 < marcas.length ? marcas[i + 1].ini : t.length) }; }).filter((x) => x.mov);
   }
   /** Lista de movimentações para o Studio escolher: número, título (quando o texto traz), páginas e os arquivos (Arq. 1..n) com a página do PDF onde cada um começa. */
   function listaDeMovs(texto) {
@@ -44,8 +44,8 @@
     for (const c of trechosDoTexto(texto)) {
       let e = por.get(c.mov); if (!e) { e = { mov: c.mov, titulo: "", paginas: 0, pgPdf: c.g, arquivos: [] }; por.set(c.mov, e); }
       e.paginas++; if (!e.titulo) { const t = c.texto.match(new RegExp("Movimenta[cç][aã]o\\s*" + c.mov + "\\s*:\\s*([^\\n]{1,80})", "i")); if (t) e.titulo = t[1].trim(); }
-      let a = e.arquivos.find((x) => x.arq === c.arq); if (!a) { a = { arq: c.arq, n: 0, de: c.pag, ate: c.pag, pgPdf: c.g }; e.arquivos.push(a); }
-      a.n++; if (c.pag) { a.de = a.de ? Math.min(a.de, c.pag) : c.pag; a.ate = Math.max(a.ate, c.pag); }
+      let a = e.arquivos.find((x) => x.arq === c.arq); if (!a) { a = { arq: c.arq, n: 0, tot: 0, de: c.pag, ate: c.pag, pgPdf: c.g }; e.arquivos.push(a); }
+      a.n++; if (c.tot) a.tot = Math.max(a.tot, c.tot); if (c.pag) { a.de = a.de ? Math.min(a.de, c.pag) : c.pag; a.ate = Math.max(a.ate, c.pag); }
     }
     return [...por.values()].sort((a, b) => a.pgPdf - b.pgPdf);
   }
@@ -55,6 +55,23 @@
     for (const c of trechosDoTexto(texto)) { if (sel && !sel.has(c.mov)) continue; if (out.length + c.texto.length > limite) { cortado = true; break; } out += c.texto; }
     return { texto: out, cortado };
   }
-  const api = { indiceDoTexto, trechosDoTexto, listaDeMovs, textoDasMovs, chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };
+  /** Junta a lista do PDF (páginas) com a TABELA DO PROJUDI guardada pela extensão ("movs:<processo>": tipo, data, nomes dos arquivos na ordem da tela = Arq. 1, 2, 3…),
+   *  para a lista do Studio ficar IDÊNTICA à do Projudi (nome do arquivo, número, quantidade de páginas). Ordem crescente. Sem a tabela, usa só o que o PDF mostra. */
+  function mesclarMovs(listaPdf, movsProjudi) {
+    const pdf = new Map((listaPdf || []).map((m) => [m.mov, m])), out = [], vistos = new Set();
+    const arquivosDe = (nomes, p) => {
+      const ar = [], porArq = new Map(((p && p.arquivos) || []).map((a) => [a.arq, a]));
+      (nomes || []).forEach((nome, i) => { const a = porArq.get(i + 1); ar.push({ arq: i + 1, nome: String(nome), paginas: a ? (a.tot || a.n || 0) : 0, de: a ? a.de : 0, ate: a ? a.ate : 0, pgPdf: a ? a.pgPdf : 0, n: a ? a.n : 0, noPdf: !!a }); });
+      for (const a of ((p && p.arquivos) || [])) if (!ar.some((x) => x.arq === a.arq)) ar.push({ arq: a.arq, nome: "", paginas: a.tot || a.n || 0, de: a.de, ate: a.ate, pgPdf: a.pgPdf, n: a.n, noPdf: true });
+      return ar.sort((x, y) => x.arq - y.arq);
+    };
+    for (const m of (movsProjudi || []).filter((x) => x && x.n)) {
+      const p = pdf.get(m.n); vistos.add(m.n); const ar = arquivosDe(m.arquivos, p);
+      out.push({ mov: m.n, titulo: String(m.tipo || (p && p.titulo) || ""), complemento: String(m.complemento || ""), data: String(m.data || ""), usuario: String(m.usuario || ""), paginas: p ? p.paginas : 0, pgPdf: p ? p.pgPdf : 0, arquivos: ar, doProjudi: true, comArquivoNoProjudi: !!m.comArquivos || ar.length > 0 });
+    }
+    for (const p of (listaPdf || [])) if (!vistos.has(p.mov)) out.push({ mov: p.mov, titulo: p.titulo || "", complemento: "", data: "", usuario: "", paginas: p.paginas, pgPdf: p.pgPdf, arquivos: arquivosDe([], p), doProjudi: false, comArquivoNoProjudi: true });
+    return out.sort((a, b) => a.mov - b.mov);
+  }
+  const api = { indiceDoTexto, trechosDoTexto, listaDeMovs, mesclarMovs, textoDasMovs, chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else g.DossieRegras = api;
 })(typeof globalThis !== "undefined" ? globalThis : self);
