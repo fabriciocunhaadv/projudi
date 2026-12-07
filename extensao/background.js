@@ -243,7 +243,7 @@ async function capturarEAbrir(tabId) {
 chrome.commands.onCommand.addListener((c) => c === "capturar-tela" && capturarEAbrir().catch(console.error));
 
 // Pede ao Projudi (aba "Navegação de Arquivos") para abrir a janela "Gerar PDF"; lá o gerarpdf.js marca os arquivos e gera.
-importScripts("tabs-retry.js", "gerar-util.js", "projudi-quadro.js", "lancar-projudi.js", "agaia-prompts-bg.js", "monitor-regras.js", "monitor.js");
+importScripts("tabs-retry.js", "gerar-util.js", "projudi-quadro.js", "lancar-projudi.js", "agaia-prompts-bg.js", "monitor-regras.js", "monitor.js", "dossie-regras.js", "dossie-nucleo.js");
 async function abrirGerarPdf(tabId) {
   if (!tabId) return false;
   const r = await GerarUtil.capturarGerar(tabId);
@@ -318,6 +318,32 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       await chrome.storage.local.set({ varredura_pre: { estado: "iniciando", ts: Date.now(), batida: Date.now(), total: 0, feitos: 0, atual: "", achados: [], falhas: [], msg: "preparando…", selecao: Array.isArray(m.selecao) ? m.selecao.filter((x) => typeof x === "string").slice(0, 300) : null }, varredura_pre_cancelar: false });
       const aba = await chrome.tabs.create({ url: chrome.runtime.getURL("varredura.html"), active: false }); chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {});
       return { ok: true };
+    })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));
+    return true;
+  }
+  // ---- DOSSIÊ do processo (PDF com OCR guardado pela extensão): o Studio pergunta o estado e, se o arquivo sumiu, pede para baixar de novo. Aditivo: não mexe em nenhum outro fluxo.
+  if (m?.acao === "dossie-estado") {
+    (async () => {
+      const e = await Dossie.estadoDoDossie(m.processo), j = (await chrome.storage.local.get("dossie_job_" + e.chave))["dossie_job_" + e.chave];
+      let andamento = null;
+      if (j && Date.now() - j.em < 40 * 60000) { const d = await chrome.storage.local.get(["lote_prog_" + j.id + ":0", "lote_fim_" + j.id + ":0"]), fim = d["lote_fim_" + j.id + ":0"]; andamento = fim ? (fim.ok ? null : { erro: String(fim.erro || "falhou").slice(0, 200) }) : { txt: String(d["lote_prog_" + j.id + ":0"]?.txt || "preparando…").slice(0, 120) }; }
+      return { ok: true, ...e, andamento };
+    })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));
+    return true;
+  }
+  if (m?.acao === "dossie-baixar") {      // "Baixar o processo de novo": monta um lote de UM processo (só baixar + OCR + salvar) a partir da última leitura do Projudi
+    (async () => {
+      const chave = DossieRegras.chaveDe(m.processo); if (!chave) return { ok: false, erro: "número de processo inválido" };
+      const ant = (await chrome.storage.local.get("dossie_job_" + chave))["dossie_job_" + chave];
+      if (ant && Date.now() - ant.em < 40 * 60000) { const f = (await chrome.storage.local.get("lote_fim_" + ant.id + ":0"))["lote_fim_" + ant.id + ":0"]; if (!f) return { ok: true, jaRodando: true }; }      // já baixando: não duplica
+      const { estado } = await chrome.storage.local.get("estado"); let achado = null;
+      for (const sv of estado?.serventias || []) for (const tipo of ["naoAnalisadas", "preAnalisadas"]) for (const p of sv.processos?.[tipo] || []) if (!achado && DossieRegras.chaveDe(p.processo) === chave) achado = { p, sv, tipo };
+      if (!achado) return { ok: false, erro: "Não achei este processo nas listas da extensão. Abra o Projudi, clique em “Verificar agora” na extensão e tente de novo." };
+      const { p, sv, tipo } = achado, id = String(Date.now()), hoje = new Date().toISOString().slice(0, 10), nm = (x) => String(x).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 60).replace(/[\s.]+$/g, "");
+      const item = { processo: p.processo, url: p.url, classificador: p.classificador || "(sem classificador)", serventia: sv.serventia, situacao: tipo, urlPre: p.urlPre || "", serventiaUrl: sv.url || "", arquivoModelos: "", prompt: "", pasta: `Projudi/${hoje}/${nm(sv.serventia)}/${nm(p.classificador || "(sem classificador)")}` };
+      await chrome.storage.local.set({ ["lote_" + id]: { itens: [item], pasta: "Projudi/" + hoje, opcoes: { atualizarBase: false, studio: { ativo: false, modo: "analise", docs: false } } }, ["dossie_job_" + chave]: { id, em: Date.now() } });
+      const aba = await chrome.tabs.create({ url: chrome.runtime.getURL("lote.html?lote=" + id), active: false }); chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {});
+      return { ok: true, jobId: id };
     })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));
     return true;
   }

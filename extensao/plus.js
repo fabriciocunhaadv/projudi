@@ -1,6 +1,8 @@
 // Painel Plus: visão geral do usuário, só com dados que a extensão JÁ tem no navegador dele
 // (conclusos lidos do Projudi pelo painel completo + fila da esteira). Nada é enviado para fora.
 import { todos as todosDaEsteira, ROTULO } from "./esteira-banco.js";
+import { listarDossies } from "./dossie.js";
+import "./dossie-regras.js";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const BASE = "https://projudi.tjgo.jus.br/";
@@ -73,6 +75,17 @@ function desenharCartoes() {
     fila: it.filter((i) => grupo(i) === "fila").length, prontas: it.filter((i) => grupo(i) === "prontas").length, erro: it.filter((i) => grupo(i) === "erro").length };
   $("cartoes").innerHTML = CARTOES.map((c) => `<button class="cartao${filtroCartao === c.id ? " sel" : ""}" data-c="${c.id}" data-testid="plus-cartao-${c.id}" title="${esc(c.dica)}"><i style="background:${c.cor}"></i><b>${val[c.id]}</b><span>${c.rotulo}</span></button>`).join("");
   $("cartoes").querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { filtroCartao = filtroCartao === b.dataset.c ? "" : b.dataset.c; desenhar(); }));
+}
+// DOSSIÊS dos processos (só informação): o que a extensão já baixou e guardou (PDF + OCR) e o que está sendo baixado agora. Sem nenhuma opção: a extensão faz sempre do mesmo jeito.
+async function desenharDossies() {
+  const el = document.getElementById("dossies"); if (!el) return;
+  try {
+    const lista = await listarDossies(), g = await chrome.storage.local.get(null), agora = Date.now();
+    const andando = Object.keys(g).filter((k) => k.startsWith("lote_prog_") && agora - (g[k]?.t || 0) < 10 * 60000 && !g["lote_fim_" + k.slice(10)]).map((k) => g[k]);
+    const linhas = [...andando.map((a) => `<div class="fila-item" style="padding:6px 0;border-bottom:1px dashed #e2e8f0"><span style="color:#1e40af;font-weight:700">⏳ em andamento</span> · ${esc(String(a.txt || "preparando…").slice(0, 110))}</div>`),
+      ...lista.slice(0, 12).map((r) => `<div class="fila-item" style="padding:6px 0;border-bottom:1px dashed #e2e8f0"><b style="font-family:ui-monospace,monospace">${esc(r.processo)}</b> <span style="color:#64748b">· ${esc(r.serventia || "")}</span><br><span style="color:#065f46;font-weight:700;font-size:12px">${esc(DossieRegras.linhaDoPainel(r))}</span><br><span style="color:#64748b;font-size:11px;font-family:ui-monospace,monospace">${esc(r.arquivo || r.pasta || "")}</span></div>`)];
+    el.innerHTML = linhas.length ? linhas.join("") + `<div style="color:#64748b;font-size:12px;margin-top:6px">${lista.length} dossiê(s) guardado(s) · a cópia interna é apagada sozinha depois de 30 dias (o arquivo da pasta de downloads é seu e nunca é apagado).</div>` : '<div style="color:#64748b">Nenhum processo preparado ainda. Quando algum motor analisar um processo, o PDF e o OCR aparecem aqui.</div>';
+  } catch (e) { el.textContent = ""; }
 }
 function desenharFila() {
   let lista = itensFiltrados().filter((i) => grupo(i) || i.estado === "concluido");
@@ -201,12 +214,13 @@ function desenharConfig() {
   $("cConteudo").querySelectorAll("[data-c-agaia]").forEach((x) => (x.onchange = () => grava(x.dataset.cAgaia, "promptAgaia", x.value.trim())));
 }
 function desenharAbaAtual() { if (aba === "procs") desenharProcessos(); else if (aba === "config") desenharConfig(); }
-function desenhar() { desenharFerramentas(); desenharOcultas(); desenharClassificadores(); desenharAbaAtual(); desenharAviso(); preencherFiltros(); desenharCartoes(); desenharFila(); desenharServentias(); desenharFavoritas(); desenharRecentes(); ligarAbrir(); }
+function desenhar() { void desenharDossies(); desenharFerramentas(); desenharOcultas(); desenharClassificadores(); desenharAbaAtual(); desenharAviso(); preencherFiltros(); desenharCartoes(); desenharFila(); desenharServentias(); desenharFavoritas(); desenharRecentes(); ligarAbrir(); }
 function ligarAbrir() {
   document.querySelectorAll(".abrir-proc").forEach((a) => (a.onclick = async () => {
     const serv = itens.find((i) => i.processo === a.dataset.proc)?.serventia || ""; const novos = [{ processo: a.dataset.proc, url: a.dataset.url, serventia: serv, em: Date.now() }, ...recentes.filter((r) => r.processo !== a.dataset.proc)].slice(0, 20);
     recentes = novos; await chrome.storage.local.set({ plus_recentes: novos }); desenharRecentes(); ligarAbrir(); }));
 }
+chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && Object.keys(c).some((k) => k.startsWith("dossie_") || k.startsWith("lote_prog_") || k.startsWith("lote_fim_"))) void desenharDossies(); });
 ["fServentia", "fTipo", "ordem"].forEach((id) => ($(id).onchange = desenhar)); $("fBusca").oninput = desenhar;
 $("pModo").innerHTML = Object.entries(Ordenar.MODOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join(""); $("pModo").value = guardadoLocal("plus_modo", "trabalho"); $("pVisao").value = guardadoLocal("plus_visao", "tabela");
 for (const [id, k] of [["pModo", "plus_modo"], ["pVisao", "plus_visao"]]) $(id).onchange = () => { try { localStorage.setItem(k, $(id).value); } catch { /* sem armazenamento */ } desenharProcessos(); };
