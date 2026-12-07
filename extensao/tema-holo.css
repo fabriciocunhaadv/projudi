@@ -62,3 +62,27 @@ html[data-holo] .aviso-dados { background: rgba(251, 191, 36, .12); color: var(-
 }
 html[data-holo] #dossies, html[data-holo] #fila, html[data-holo] #favoritas, html[data-holo] #recentes { padding: 6px 16px; }
 html[data-holo] #dossies .fila-item:last-of-type { border-bottom: 0 !important; }
+
+/* resumo da esteira em medidores (Esteira e janelinha): fora do tema holográfico fica escondido */
+.cartoes-esteira, .cartoes-popup { display: none; }
+html[data-holo] .cartoes-esteira { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 12px; margin: 12px 0 16px; }
+html[data-holo] .cartoes-popup { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 12px; }
+html[data-holo] .cartoes-popup .cartao { padding: 8px 2px !important; gap: 4px; }
+html[data-holo] .cartoes-popup .cartao b { width: 52px; height: 52px; font-size: 17px; }
+html[data-holo] .cartoes-popup .cartao b::before { inset: 5px; }
+html[data-holo] .cartoes-popup .cartao span { font-size: 10.5px; }
+/* esteira: tela larga e tabela de vidro */
+html[data-holo] body:has(#linhas) { max-width: 1360px !important; margin: 0 auto; }
+html[data-holo] #pautaBarra { background: rgba(99, 102, 241, .16) !important; border: 1px solid var(--line-forte) !important; color: var(--fg); }
+html[data-holo] small.inj-v { background: rgba(251, 113, 133, .14); color: var(--erro); border-color: var(--erro); }
+html[data-holo] small.inj-ok { color: var(--ok); }
+/* janelas por cima da página (fundo branco no próprio HTML): continuam claras e legíveis */
+html[data-holo] div[style*="background:#fff"] button, html[data-holo] div[style*="background: #fff"] button { background: #f1f5f9; color: #111; border-color: #cbd5e1; }
+html[data-holo] div[style*="background:#fff"] :is(input, select, textarea), html[data-holo] div[style*="background: #fff"] :is(input, select, textarea) { background: #fff; color: #111; border-color: #cbd5e1; }
+/* janelinha da extensão */
+html[data-holo] body:has(.menu) { background-attachment: scroll !important; }
+html[data-holo] .studio, html[data-holo] .bloqueio { background: rgba(20, 56, 128, .3); border-color: var(--line-forte) !important; color: var(--fg); }
+html[data-holo] .studio.ok { border-color: rgba(52, 211, 153, .6) !important; background: rgba(52, 211, 153, .12); }
+html[data-holo] .studio.aviso, html[data-holo] .bloqueio { border-color: rgba(251, 191, 36, .6) !important; background: rgba(251, 191, 36, .12); }
+html[data-holo] .novo { background: rgba(52, 211, 153, .18) !important; color: var(--ok) !important; }
+html[data-holo] .menu button:not(.go):not(.seeu):not(.plus):not(.primary) { background: rgba(30, 80, 170, .3); }

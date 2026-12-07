@@ -65,3 +65,29 @@ export async function coletarMidiasDoProcesso(tabId, processo, passo = () => {})
   await chrome.storage.local.set({ ["midias_" + chave]: { meta, em: Date.now() } });
   return meta;
 }
+
+/** Só OLHA (não baixa): lê a tabela de movimentações da aba do processo e diz se há mídia da audiência. Abre (clicando, como o Projudi) só as movimentações de mídia/audiência para ver os arquivos.
+ *  Devolve { linhas, candForte, candAij, midias:[{nome,mov,tipo}] } ou null se a tabela não está na aba. Usado pela sondagem do "Sentenciar com vídeo". */
+export async function sondarMidiasNaAba(tabId) {
+  const r = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", func: async () => {
+    const dorme = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const linhas = [...document.querySelectorAll("#tabListaProcesso tr[movi_codigo]")];
+    if (!linhas.length) return null;
+    const EXT = /\.(mp4|m4v|webm|mkv|mov|avi|wmv|3gp|mp3|m4a|wav|ogg|oga|opus|aac|flac)$/i, FORTE = /m[ií]dia|grava[cç][aã]o/i, AIJ = /instru[cç][aã]o\s+e\s+julgamento|audi[eê]ncia.{0,40}realizada|realizada.{0,40}audi[eê]ncia/i, out = [];
+    let candForte = 0, candAij = 0;
+    const colher = (tr, n, tipo) => { const filha = tr.nextElementSibling; if (!filha) return 0; let c = 0; filha.querySelectorAll("a[href]").forEach((a) => { const nome = (a.textContent || "").trim(); if (EXT.test(nome) && !out.some((o) => o.nome === nome && o.mov === n)) { out.push({ nome, mov: n, tipo }); c++; } }); return c; };
+    for (const tr of linhas) {
+      const tipo = (tr.querySelector(".filtro_tipo_movimentacao")?.textContent || "").trim(), n = parseInt(tr.children[0]?.textContent, 10), texto = (tr.children[1]?.textContent || "");
+      if (!/m[ií]dia|grava[cç][aã]o|audi[eê]ncia/i.test(texto)) continue;
+      if (FORTE.test(texto)) candForte++; if (AIJ.test(texto)) candAij++;
+      if (colher(tr, n, tipo)) continue;
+      const ancora = tr.children[4]?.querySelector('a[href*="buscarArquivosMovimentacaoJSON"]'); if (!ancora) continue;
+      ancora.click();
+      for (let k = 0; k < 24; k++) { await dorme(250); if (colher(tr, n, tipo)) break; }
+    }
+    return { linhas: linhas.length, candForte, candAij, midias: out };
+  } }).catch(() => []);
+  const ok = (r || []).map((x) => x.result).filter(Boolean);
+  if (!ok.length) return null;
+  return ok.reduce((a, b) => ({ linhas: Math.max(a.linhas, b.linhas), candForte: Math.max(a.candForte, b.candForte), candAij: Math.max(a.candAij, b.candAij), midias: [...a.midias, ...b.midias.filter((m) => !a.midias.some((x) => x.nome === m.nome && x.mov === m.mov))] }));
+}

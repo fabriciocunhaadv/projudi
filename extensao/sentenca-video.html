@@ -15,7 +15,7 @@
   th { text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: 8px 12px; border-bottom: 1px solid var(--line); }
   td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
   .etq { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-  .etq.av { background: var(--aviso-suave); color: var(--aviso); } .etq.az { background: var(--brand-suave); color: var(--brand); }
+  .etq.ok { background: var(--ok-suave); color: var(--ok); } .etq.av { background: var(--aviso-suave); color: var(--aviso); } .etq.az { background: var(--brand-suave); color: var(--brand); }
   #msg { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--brand-suave); border: 1px solid var(--line); font-size: 13.5px; }
   #msg:empty { display: none; }
   .vazio { padding: 18px 16px; color: var(--muted); }
@@ -27,11 +27,13 @@
   <header class="topo"><h1>Sentenciar com vídeo</h1><a href="plus.html">Painel Plus</a><a href="esteira.html">Esteira de minutas</a><a href="pauta.html">Pauta de audiências</a></header>
   <div id="msg"></div>
   <div class="bloco"><h2>1. Escolha os processos conclusos para sentença</h2><div class="corpo">
-    <div class="dica2">Aqui entram os processos <b>conclusos</b> no seu Projudi (lidos pelo painel), mesmo que a audiência já tenha sido feita e saído da pauta. A extensão baixa o PDF e os vídeos/áudios da audiência que já foram juntados ao processo e o Studio degrava e redige a sentença.</div>
+    <div class="dica2">Aqui aparecem só os processos conclusos <b>NÃO analisados</b> em que a extensão <b>identificou a mídia da audiência de instrução e julgamento</b> (🎥), ou ficou em dúvida e pede para <b>verificar se a mídia foi inserida</b> (⚠). Os <b>pré-analisados</b> não entram aqui: vão para a Lupa. Clique em “🔎 Procurar mídias da audiência” para a extensão olhar os processos no Projudi (um por vez, em segundo plano, só leitura). A extensão baixa o PDF e os vídeos/áudios e o Studio degrava e redige a sentença.</div>
     <div class="barra"><select id="serv" data-testid="sv-serventia"><option value="">Serventia: todas</option></select>
       <input id="busca" type="search" placeholder="Filtrar por número do processo" data-testid="sv-busca">
       <button id="todos">Marcar todos</button><button id="nenhum">Desmarcar todos</button>
+      <button id="procurar" class="primary" data-testid="sv-procurar" title="Abre cada processo não analisado do filtro (um por vez, em segundo plano) e vê se tem vídeo/áudio da audiência. Só lê.">🔎 Procurar mídias da audiência</button><button id="parar" data-testid="sv-parar" hidden>Parar</button>
       <button id="atualizar" title="Lê o Projudi de novo para trazer os conclusos mais recentes">↻ Atualizar conclusos</button></div>
+  <div id="resumoMidia" class="dica" data-testid="sv-resumo" style="margin-top:8px"></div>
   </div><div id="lista" data-testid="sv-lista"></div></div>
   <div class="bloco"><h2>2. Sentenciar</h2><div class="corpo"><div class="barra">
     <select id="promptVideo" data-testid="sv-prompt" title="Deixe em “prompt da serventia” para usar o prompt cadastrado para cada serventia (Painel) ou a sugestão pelo nome. Escolhendo um prompt, ele vale para todos os marcados."><option value="">— prompt da serventia —</option></select>
@@ -39,7 +41,7 @@
     <button class="primary" id="video" data-testid="sv-sentenciar" disabled title="Baixa o PDF e os vídeos de cada processo marcado e o Studio degrava a audiência e redige a sentença (um processo por vez)">Sentenciar com o vídeo da audiência</button>
     <span id="qtd" class="dica"></span></div></div></div>
 </div>
-<script src="ordenar.js"></script><script src="sugestoes.js"></script>
+<script src="sondagem-regras.js"></script><script src="ordenar.js"></script><script src="sugestoes.js"></script>
 <script type="module" src="sentenca-video.js"></script>
 </body>
 </html>

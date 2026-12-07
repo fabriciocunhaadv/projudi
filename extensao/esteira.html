@@ -10,7 +10,10 @@
   @media (prefers-color-scheme: dark) { body { background: #1c1d21; color: #e6e6e6; } th { background: #2a2d33; } th, td { border-color: #444; } .dica { color: #aaa; } }
 </style>
 <link rel="stylesheet" href="tema.css">
-<h1>Esteira de minutas</h1>
+<link rel="stylesheet" href="tema-holo.css">
+<script src="tema-holo.js"></script>
+<h1>Esteira de minutas <button type="button" data-holo-alternar data-testid="esteira-tema" title="Alternar entre o tema holográfico (padrão) e o tema anterior" style="font-size:12px;margin-left:8px">◐ Tema</button></h1>
+<div id="kpisEsteira" class="cartoes cartoes-esteira" data-testid="esteira-kpis"></div>
 <p class="dica">Esteira automática: um processo por vez <b>no Studio</b>. Quando o Studio devolve a <b>1ª etapa concluída</b>, o próximo processo da fila já é enviado — sem esperar conferência nem lançamento no Projudi. A minuta de cada processo fica no histórico do Studio (onde você pode seguir para a 2ª etapa). Mantenha esta aba aberta.</p>
 <p>Enviar os autos ao Studio como: <select id="entrada"><option value="pdf">PDF (arquivo completo)</option><option value="txt">texto extraído do PDF com OCR (mais rápido)</option></select></p>
 <div id="status"></div>
@@ -26,6 +29,7 @@
   <p class="dica">Quando um processo com vídeo é preparado, o PDF, os vídeos e a degravação ficam guardados por 7 dias. Use <b>Refazer a sentença</b> para gerar de novo (com outro prompt, por exemplo) <b>sem baixar nem degravar outra vez</b>.</p>
   <table><thead><tr><th>Processo</th><th>Vídeos</th><th>Degravação</th><th>Guardado em</th><th>Ações</th></tr></thead><tbody id="guardadosLinhas"></tbody></table></details>
 <p><button id="limpar">Limpar concluídos e pulados</button></p>
+<script src="kpis-esteira.js"></script>
 <script src="tabs-retry.js"></script>
 <script src="sugestoes.js"></script>
 <script type="module" src="esteira.js"></script>

@@ -84,3 +84,11 @@ Promise.race([quemEstaNoStudio(), limiteDaVerificacao]).then((r) => { pintarStud
   situacao((await chrome.storage.local.get("estado")).estado);
   chrome.storage.onChanged.addListener((c, area) => area === "local" && c.estado && situacao(c.estado.newValue));
 })();
+
+// Medidores da esteira (só aparecem no tema holográfico): lê o que a esteira já guarda
+(async () => {
+  try {
+    const { esteira_ordem = [] } = await chrome.storage.local.get("esteira_ordem"), dados = await chrome.storage.local.get(esteira_ordem.map((id) => "esteira_" + id));
+    $("kpisPopup").innerHTML = globalThis.KpisEsteira.html(globalThis.KpisEsteira.contar(esteira_ordem.map((id) => dados["esteira_" + id]).filter(Boolean)));
+  } catch (e) { /* enfeite: o menu funciona sem ele */ }
+})();
