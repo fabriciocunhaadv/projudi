@@ -15,4 +15,8 @@ ok(R.situacao(reg, { arquivoExiste: false, copiaExiste: true }).situacao === "se
 ok(R.situacao(reg, { arquivoExiste: true, copiaExiste: false }).situacao === "sem-copia", "arquivo existe mas a cópia interna sumiu");
 ok(R.situacao(reg, { arquivoExiste: true, copiaExiste: true }).situacao === "pronto", "tudo certo: pronto");
 ok(/OCR 148\/230/.test(R.linhaDoPainel(reg)) && /2 sem OCR/.test(R.linhaDoPainel(reg)), "linha do painel da extensão");
+const idx = R.indiceDoTexto("[Página 1 de 230]\ncapa\n[Página 12 de 230 | Mov. 79, Arq. 1, Pág. 1/3]\ntexto\n[Página 13 de 230 | Mov. 79, Arq. 1, Pág. 2/3]\n[Página 15 de 230 | Mov. 80]\n[Página 16 de 230 | Mov. 81, Arq. 2, Pág. 1/2]");
+ok(JSON.stringify(idx) === JSON.stringify([[12, 79, 1, 1], [13, 79, 1, 2], [15, 80, 0, 0], [16, 81, 2, 1]]), "índice página -> Mov./Arq./Pág. lido dos marcadores do OCR (página sem carimbo fica de fora)");
+ok(R.indiceDoTexto("").length === 0 && R.indiceDoTexto(null).length === 0, "texto vazio não quebra");
+ok(R.montarRegistro({ processo: "5803038-57.2023.8.09.0166", indice: idx }).indice.length === 4, "o registro leva o índice");
 console.log(falhas ? "FALHAS: " + falhas : "TUDO OK"); process.exit(falhas ? 1 : 0);

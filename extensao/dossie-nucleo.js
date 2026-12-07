@@ -40,7 +40,7 @@ async function arquivoExiste(arquivo) {
 async function estadoDoDossie(processo) {
   const chave = R.chaveDe(processo), reg = (await chrome.storage.local.get(KR(chave)))[KR(chave)] || null;
   const arq = reg ? await arquivoExiste(reg.arquivo) : false, copia = reg ? await temCopia(chave) : false;
-  return { chave, registro: reg ? { processo: reg.processo, serventia: reg.serventia, paginas: reg.paginas, ocr: reg.ocr, puladas: reg.puladas, tamanho: reg.tamanho, em: reg.em, arquivo: reg.arquivo } : null, ...R.situacao(reg, { arquivoExiste: arq, copiaExiste: copia }) };
+  return { chave, registro: reg ? { processo: reg.processo, serventia: reg.serventia, paginas: reg.paginas, ocr: reg.ocr, puladas: reg.puladas, tamanho: reg.tamanho, em: reg.em, arquivo: reg.arquivo, indice: reg.indice || [] } : null, ...R.situacao(reg, { arquivoExiste: arq, copiaExiste: copia }) };
 }
 g.Dossie = { chaveDoProcesso, lerCopia, temCopia, registrarDossie, listarDossies, apagarDossie, limparDossies, arquivoExiste, estadoDoDossie };
 })(typeof globalThis !== "undefined" ? globalThis : self);

@@ -5,7 +5,7 @@
   const chaveDe = (processo) => { const t = String(processo || ""), m = t.match(/(\d{1,7})[.\-](\d{1,2})(?!\d)/); return m ? m[1].padStart(7, "0") + m[2].padStart(2, "0") : t.replace(/\D/g, "").slice(0, 9); };
   /** Monta o registro do dossiê (só texto: o PDF fica no IndexedDB). */
   function montarRegistro(d, agora = Date.now()) {
-    return { chave: chaveDe(d.processo), processo: String(d.processo || ""), serventia: String(d.serventia || ""), pasta: String(d.pasta || ""), arquivo: String(d.arquivo || ""), paginas: Number(d.paginas) || 0, ocr: Number(d.ocr) || 0, puladas: Number(d.puladas) || 0, tamanho: Number(d.tamanho) || 0, em: agora };
+    return { chave: chaveDe(d.processo), processo: String(d.processo || ""), serventia: String(d.serventia || ""), pasta: String(d.pasta || ""), arquivo: String(d.arquivo || ""), paginas: Number(d.paginas) || 0, ocr: Number(d.ocr) || 0, puladas: Number(d.puladas) || 0, tamanho: Number(d.tamanho) || 0, indice: Array.isArray(d.indice) ? d.indice.slice(0, 20000) : [], em: agora };
   }
   /** Quais dossiês apagar da cópia interna: os de mais de N dias e o que passar do máximo (os mais antigos saem primeiro). O arquivo da pasta de downloads NUNCA é apagado: é do usuário. */
   function quemApagar(registros, agora = Date.now(), dias = DIAS_GUARDA, max = MAX_DOSSIES) {
@@ -25,6 +25,12 @@
     const quando = new Date(reg.em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     return `✔ PDF baixado · OCR ${reg.ocr}/${reg.paginas} págs${reg.puladas ? ` (${reg.puladas} sem OCR)` : ""} · guardado em ${quando}`;
   }
-  const api = { chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };
+  /** Índice página do PDF -> [página, mov, arq, pág. do arquivo], lido dos marcadores que o texto do OCR já traz: "[Página G de N | Mov. X, Arq. Y, Pág. P/T]". Só entram as páginas com carimbo de movimentação. */
+  function indiceDoTexto(texto) {
+    const re = /\[Página\s+(\d{1,5})\s+de\s+\d{1,5}(?:\s*\|\s*Mov\.\s*(\d{1,5})(?:,\s*Arq\.\s*(\d{1,4}),\s*Pág\.\s*(\d{1,5})\/\d{1,5})?)?\]/g, out = []; let m;
+    while ((m = re.exec(String(texto || ""))) && out.length < 20000) if (m[2]) out.push([+m[1], +m[2], m[3] ? +m[3] : 0, m[4] ? +m[4] : 0]);
+    return out;
+  }
+  const api = { indiceDoTexto, chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else g.DossieRegras = api;
 })(typeof globalThis !== "undefined" ? globalThis : self);
