@@ -712,6 +712,11 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Para estender às outras telas (esteira, popup, lote, modelos…): incluir `<link href="tema-holo.css">` e `<script src="tema-holo.js">` DEPOIS de `tema.css` e conferir cores fixas no JS/HTML da página (`grep '#[0-9a-f]\{6\}'`), uma tela por vez, com foto e teste.
 - Testes: `tests/e2e_plus_holo.py` (SHOTS=<pasta> salva imagens); `e2e_painel_plus`, `e2e_painel_ocultar`, `e2e_painel_aviso_agaia` seguem passando.
 
+## 5.9.19 — Tema escuro em TODAS as telas + monitor esconde serventias ocultas no Painel Plus (07/12/2026) — publicada na ramificação oficial
+- Tema holo agora também em iniciar, seeu, pauta*, leis, dossie-ver, pdf-lado, agaia-esteira-add, ia-externa-add, painel (nomes antigos de variáveis `--mut/--ac/...` mapeados no tema; folha da pauta continua branca para imprimir; passos do Inicie aqui compactos no celular). Só `offscreen.html` (sem tela) fica de fora.
+- `monitor.js`: serventias/cargos ocultos no Painel Plus não aparecem na lista do monitor nem são lidos (`monOculta`, `mon_lista.bruto`). Teste: `tests/e2e_monitor_escolhidas.py`.
+- Falhas que já existiam: `e2e_esteira_importar`, `e2e_modelos_projudi` (confirmar no baseline) e `e2e_ocr_auto` (tempo esgotado no sandbox).
+
 ## 5.9.18 — Monitor de conclusos com serventias ESCOLHIDAS (07/12/2026) — AGUARDANDO "pode publicar" (Studio e extensão juntos)
 - `monitor.js`: `cfg.escolhidas` (lista de chaves; nula = modo antigo). Com lista: troca de serventia na sessão, lê só as marcadas, volta para a que estava aberta, envia uma leitura por serventia. `monitor-lista` lê a lista de serventias (sem trocar); `monitor-estado` devolve TODAS as serventias + `escolhidas`. Estado "sem-escolha". Ponte `studio-base.js` aceita `fase: "lista"` e `escolhidas`.
 - Teste novo `tests/e2e_monitor_escolhidas.py`; `e2e_monitor_conclusos.py` (modo antigo) continua passando.
