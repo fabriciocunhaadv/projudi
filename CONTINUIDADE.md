@@ -695,3 +695,7 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - `pdf-texto.js`: novo `carimboDaPagina(texto)` (página inteira, ancorado em "Processo: <CNJ>"; devolve mov, título, arq, NOME do arquivo, Pag.x/y); `textoDoPdf(bytes, {coletar})` preenche um índice por página. O jeito antigo continua como reserva.
 - `ocr.js` guarda o índice em IndexedDB (`dossieidx:<chave>`); `dossie-regras.js`: `listaDeIdx`; `mesclarMovs` usa o NOME da tabela do Projudi e, sem ele, o do carimbo. `background.js` `dossie-movs` devolve `comIndice`. Dossiê feito antes da 5.9.12 não tem índice → o Studio avisa para baixar de novo.
 - Testes: `tests/e2e_pdf_carimbo_no_fim.py` (carimbo no fim da página; o método antigo falha), `tests/dossie_regras.test.js`, `tests/e2e_dossie.py`.
+
+## 5.9.13 — "Lançar no Projudi" não reconhecia a tela de pré-análise (DV com zero)
+- Sintoma (07/12): processo 6213267-06…: o lançamento parou em "PASSO 1 · ABRIR A PRÉ-ANALISAR… não consegui abrir sozinha" com a pré-análise JÁ aberta. Causa: `lpNaPaginaPreAnalise` comparava só os dígitos soltos da tela; o Projudi mostra "6213267.6" (sem o zero do dígito verificador "06"), então `621326706` nunca aparecia. Bug ANTIGO (só aparece com DV < 10); `lancar-projudi.js` não foi alterado pelas versões 5.9.8–5.9.12 (dossiê).
+- Correção: também compara a forma normalizada (`padStart` como `lpChave`). Teste: `tests/lancar_pagina_preanalise.test.js` (falha no código antigo). Regra: sempre que comparar número de processo com texto da tela, normalizar o DV.

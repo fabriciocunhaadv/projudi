@@ -42,7 +42,11 @@ function lpNaPaginaPreAnalise(chave) {
   const t = (document.body && document.body.innerText) || "";
   if (!/Pr[ée]-Analisar Autos Conclusos/i.test(t)) return false;
   const dig = t.replace(/\D/g, "");
-  return !!chave && dig.includes(chave);
+  if (!chave) return false;
+  if (dig.includes(chave)) return true;
+  // o Projudi mostra o número curto sem o zero do dígito verificador (6213267-06 aparece como "6213267.6"): compara pela forma normalizada
+  for (const m of t.matchAll(/(\d{1,7})[.\-](\d{1,2})(?!\d)/g)) if (m[1].padStart(7, "0") + m[2].padStart(2, "0") === chave) return true;
+  return false;
 }
 
 /** Na lista de conclusos, aperta “Pré-Analisar” da linha do processo. A abertura do editor passa a ser na própria aba (um pop-up sem clique do usuário seria bloqueado). */
