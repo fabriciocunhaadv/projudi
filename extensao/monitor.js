@@ -10,7 +10,7 @@
 // O horário que aparece no aviso é o de CHEGADA da própria lista do Projudi (Data Início), não o de quando o monitor viu.
 const MON = { ALARME: "monitor-conclusos", MINUTOS: 10, STUDIO: "https://judicial-mysql.assessor.net.br", MAX_FILA: 40 };
 var monitorRodando = false;      // (var: o "Verificar agora" do background.js também consulta)
-const monCfg = async () => ({ ligado: false, modos: { na: true, pre: true }, desligadas: [], chave: "", ...((await chrome.storage.local.get("mon_cfg")).mon_cfg || {}) });
+const monCfg = async () => ({ ligado: false, modos: { na: true, pre: true }, desligadas: [], escolhidas: null, chave: "", ...((await chrome.storage.local.get("mon_cfg")).mon_cfg || {}) });
 const monSalvarCfg = (cfg) => chrome.storage.local.set({ mon_cfg: cfg });
 
 async function monGarantirAlarme() {
@@ -57,7 +57,52 @@ async function monLerModo(nome, modo, esperado) {
   return { itens: todas, completa: todas.length === esperado };
 }
 
-/** Um ciclo do monitor. Devolve o estado ("ok", "deslogado", "sem-tabela", "sem-serventia", "trocou", "ignorada", "ocupado", "desligado", "erro"). */
+/** Lê UMA serventia (a sessão do Projudi já está nela; r = leitura da tela inicial). Devolve { serventia, estado, na, pre, novos, base, erro, itens }. */
+async function monUmaServentia(cfg, nome, r) {
+  const key = MonitorRegras.chaveServ(nome), out = { serventia: nome, estado: "erro", na: 0, pre: 0, novos: 0, base: false, erro: "", itens: [] };
+  const { mon_serv: conhecidas = {} } = await chrome.storage.local.get("mon_serv"); conhecidas[key] = { nome, visto: Date.now() }; await chrome.storage.local.set({ mon_serv: conhecidas });
+  const soma = (k) => r.linhas.reduce((n, l) => n + (l[k] || 0), 0);
+  out.na = soma("naoAnalisadas"); out.pre = soma("preAnalisadas");
+  if (!Array.isArray(cfg.escolhidas) && cfg.desligadas.includes(key)) {
+    out.estado = "ignorada";
+    const { mon_mem: memo0 = {} } = await chrome.storage.local.get("mon_mem");
+    if (memo0[key]) { delete memo0[key]; await chrome.storage.local.set({ mon_mem: memo0 }); }      // desligada: esquece; ao religar, a 1ª leitura só memoriza (não despeja o que chegou enquanto estava desligada)
+    return out;
+  }
+  const { mon_mem: memo = {} } = await chrome.storage.local.get("mon_mem");
+  const m = memo[key] || { nome, base: { na: false, pre: false }, vistos: { na: [], pre: [] } };
+  const lidos = {};
+  for (const modo of ["na", "pre"]) {
+    if (!cfg.modos[modo]) { m.base[modo] = false; m.vistos[modo] = []; continue; }      // modo desligado: esquece (mesma razão)
+    const esperado = modo === "na" ? out.na : out.pre;
+    try { const l = await monLerModo(nome, modo, esperado); if (esperado && !l.itens.length) throw new Error("lista vazia com contagem " + esperado); lidos[modo] = l; }
+    catch (e) { out.erro = String(e.message || e); }      // este modo fica para o próximo ciclo; o outro segue
+    await ocioso(1200);
+  }
+  const fim = await ler("conclusoes", await baixar(INICIO));      // a sessão continuou na mesma serventia até o fim? (outra aba do Projudi pode trocar)
+  if (!mesmaServentia(fim.serventiaTela, nome)) { out.estado = "trocou"; return out; }
+  for (const [modo, l] of Object.entries(lidos)) {
+    const atuais = l.itens.map((p) => ({ k: modo + "|" + chaveProc(p), p }));
+    const d = MonitorRegras.diferenca({ base: !!m.base[modo], vistos: m.vistos[modo] }, atuais, l.completa);
+    m.vistos[modo] = d.vistos; m.base[modo] = true; if (d.primeira) out.base = true;
+    for (const x of d.novos) out.itens.push(MonitorRegras.itemDe(x.p, modo));
+  }
+  m.nome = nome; m.ts = Date.now(); memo[key] = m;
+  const chaves = Object.keys(memo); if (chaves.length > 60) for (const k of chaves.sort((x, y) => memo[x].ts - memo[y].ts).slice(0, chaves.length - 60)) delete memo[k];
+  await chrome.storage.local.set({ mon_mem: memo });
+  out.estado = Object.keys(lidos).length || !out.erro ? "ok" : "erro"; out.novos = out.itens.length;
+  return out;
+}
+
+/** Guarda a lista de TODAS as serventias da pessoa ("Minhas serventias" do Projudi) para o Studio mostrar e ela escolher quais monitorar. */
+async function monGuardarLista(itens) {
+  const mapa = {}; for (const i of itens || []) { const k = MonitorRegras.chaveServ(i.serventia); if (k && !mapa[k]) mapa[k] = { nome: i.serventia, perfil: i.perfil || "" }; }
+  await chrome.storage.local.set({ mon_lista: { ts: Date.now(), itens: mapa } });
+}
+
+/** Um ciclo do monitor. Devolve o estado ("ok", "deslogado", "sem-tabela", "sem-serventia", "sem-escolha", "trocou", "ignorada", "ocupado", "desligado", "erro").
+ *  Modo ESCOLHIDAS (cfg.escolhidas é uma lista): percorre só as serventias que a pessoa marcou no Studio, trocando de serventia na sessão (como o "Verificar agora") e voltando para a que estava aberta.
+ *  Modo antigo (cfg.escolhidas nulo): lê só a serventia aberta. */
 async function monCiclo(origem = "alarme") {
   const cfg = await monCfg();
   if (!cfg.ligado) return { estado: "desligado" };
@@ -66,55 +111,48 @@ async function monCiclo(origem = "alarme") {
   if (lote && Date.now() - lote < 120000) return { estado: "ocupado" };      // um lote de PDFs troca de serventia na sessão: os números sairiam misturados
   monitorRodando = true;
   const res = { estado: "erro", ts: Date.now(), origem, serventia: "", na: 0, pre: 0, novos: 0, base: false, erro: "" };
-  const itensTodos = [];
+  const outs = [];
   try {
     await garantirOffscreen();
     await monFlush();
     const html = await baixar(INICIO), r = await ler("conclusoes", html);
     if (!r.linhas) { res.estado = r.logado ? "sem-tabela" : "deslogado"; if (r.logado) await guardarDebug("monitor :: tela inicial sem tabela", INICIO, html); }
     else if (!r.serventiaTela) { res.estado = "sem-serventia"; await guardarDebug("monitor :: tela inicial sem nome da serventia", INICIO, html); }
-    else {
-      const nome = r.serventiaTela, key = MonitorRegras.chaveServ(nome); res.serventia = nome;
-      const { mon_serv: conhecidas = {} } = await chrome.storage.local.get("mon_serv"); conhecidas[key] = { nome, visto: Date.now() }; await chrome.storage.local.set({ mon_serv: conhecidas });
-      const soma = (k) => r.linhas.reduce((n, l) => n + (l[k] || 0), 0);
-      res.na = soma("naoAnalisadas"); res.pre = soma("preAnalisadas");
-      if (cfg.desligadas.includes(key)) {
-        res.estado = "ignorada";
-        const { mon_mem: memo0 = {} } = await chrome.storage.local.get("mon_mem");
-        if (memo0[key]) { delete memo0[key]; await chrome.storage.local.set({ mon_mem: memo0 }); }      // desligada: esquece; ao religar, a 1ª leitura só memoriza (não despeja o que chegou enquanto estava desligada)
-      } else {
-        const { mon_mem: memo = {} } = await chrome.storage.local.get("mon_mem");
-        const m = memo[key] || { nome, base: { na: false, pre: false }, vistos: { na: [], pre: [] } };
-        const lidos = {};
-        for (const modo of ["na", "pre"]) {
-          if (!cfg.modos[modo]) { m.base[modo] = false; m.vistos[modo] = []; continue; }      // modo desligado: esquece (mesma razão)
-          const esperado = modo === "na" ? res.na : res.pre;
-          try { const l = await monLerModo(nome, modo, esperado); if (esperado && !l.itens.length) throw new Error("lista vazia com contagem " + esperado); lidos[modo] = l; }
-          catch (e) { res.erro = String(e.message || e); }      // este modo fica para o próximo ciclo; o outro segue
-          await ocioso(1200);
+    else if (!Array.isArray(cfg.escolhidas)) {
+      res.serventia = r.serventiaTela;
+      const o = await monUmaServentia(cfg, r.serventiaTela, r); outs.push(o);
+      Object.assign(res, { estado: o.estado, na: o.na, pre: o.pre, novos: o.novos, base: o.base, erro: o.erro });
+    } else {
+      const lista = await ler("lista", await baixar(LISTA)); await monGuardarLista(lista.itens);
+      const vistas = new Set(), alvos = lista.itens.filter((i) => { const k = MonitorRegras.chaveServ(i.serventia); if (!cfg.escolhidas.includes(k) || vistas.has(k)) return false; vistas.add(k); return true; });
+      if (!alvos.length) res.estado = "sem-escolha";
+      else {
+        const original = r.serventiaTela, erros = [];
+        for (const a of alvos) {
+          const url = new URL(a.href, BASE).href;
+          let rr = null, ok = false;
+          for (let t = 0; t < 3 && !ok; t++) { await baixar(url); rr = await ler("conclusoes", await baixar(INICIO)); ok = mesmaServentia(rr.serventiaTela, a.serventia); if (!ok) await ocioso(2000 * (t + 1)); }
+          if (!ok || !rr.linhas) { erros.push(`${a.serventia}: ${ok ? "tabela não encontrada" : "a sessão mudou de serventia"}`); await ocioso(1500); continue; }
+          const o = await monUmaServentia(cfg, a.serventia, rr); outs.push(o);
+          if (o.erro) erros.push(`${a.serventia}: ${o.erro}`);
+          await ocioso(1500);      // ritmo humano
         }
-        const fim = await ler("conclusoes", await baixar(INICIO));      // a sessão continuou na mesma serventia até o fim? (outra aba do Projudi pode trocar)
-        if (!mesmaServentia(fim.serventiaTela, nome)) res.estado = "trocou";
-        else {
-          for (const [modo, l] of Object.entries(lidos)) {
-            const atuais = l.itens.map((p) => ({ k: modo + "|" + chaveProc(p), p }));
-            const d = MonitorRegras.diferenca({ base: !!m.base[modo], vistos: m.vistos[modo] }, atuais, l.completa);
-            m.vistos[modo] = d.vistos; m.base[modo] = true; if (d.primeira) res.base = true;
-            for (const a of d.novos) itensTodos.push(MonitorRegras.itemDe(a.p, modo));
-          }
-          m.nome = nome; m.ts = Date.now(); memo[key] = m;
-          const chaves = Object.keys(memo); if (chaves.length > 60) for (const k of chaves.sort((a, b) => memo[a].ts - memo[b].ts).slice(0, chaves.length - 60)) delete memo[k];
-          await chrome.storage.local.set({ mon_mem: memo });
-          res.estado = Object.keys(lidos).length || !res.erro ? "ok" : "erro"; res.novos = itensTodos.length;
-        }
+        try { const volta = lista.itens.find((i) => mesmaServentia(original, i.serventia)); if (volta && !mesmaServentia((await ler("conclusoes", await baixar(INICIO))).serventiaTela, original)) await baixar(new URL(volta.href, BASE).href); } catch { /* voltar é um favor; não é obrigatório */ }
+        const bons = outs.filter((o) => o.estado === "ok");
+        res.serventia = outs.length === 1 ? outs[0].serventia : `${outs.length} serventias`;
+        res.na = outs.reduce((n, o) => n + o.na, 0); res.pre = outs.reduce((n, o) => n + o.pre, 0); res.novos = outs.reduce((n, o) => n + o.novos, 0); res.base = outs.some((o) => o.base);
+        res.estado = bons.length ? "ok" : "erro"; res.erro = erros.join(" | ").slice(0, 300);
       }
     }
   } catch (e) { res.estado = "erro"; res.erro = String(e.message || e); }
   finally { monitorRodando = false; }
   await chrome.storage.local.set({ mon_estado: res });
-  if (res.estado === "deslogado") { const { mon_aviso_deslog: a = 0 } = await chrome.storage.local.get("mon_aviso_deslog"); if (Date.now() - a > 6 * 3600_000) { await chrome.storage.local.set({ mon_aviso_deslog: Date.now() }); try { chrome.notifications.create("mon-deslog", { type: "basic", iconUrl: "icone.png", title: "Monitor de conclusos parou", message: "O Projudi pediu login. Entre de novo para o monitor voltar a funcionar." }); } catch (e) { /* ok */ } } }
-  if (itensTodos.length) monAvisarChrome(res.serventia, itensTodos);
-  if (res.estado !== "desligado" && res.estado !== "ocupado") await monEntregar({ leitura: { na: res.na, pre: res.pre, base: res.base, estado: res.estado, serventia: res.serventia, versao: chrome.runtime.getManifest().version }, itens: itensTodos });
+  if (res.estado === "deslogado") { const { mon_aviso_deslog: a = 0 } = await chrome.storage.local.get("mon_aviso_deslog"); if (Date.now() - a > 6 * 3600_000) { await chrome.storage.local.set({ mon_aviso_deslog: Date.now() }); try { chrome.notifications.create("mon-deslog", { type: "basic", iconUrl: "icone.png", title: "Monitor de conclusos parou", message: "O Projudi pediu login. Entre de novo para o monitor voltar a funcionar." }); } catch (e) { /* sem permissão de notificação */ } } }
+  const versao = chrome.runtime.getManifest().version;
+  if (res.estado !== "desligado" && res.estado !== "ocupado") {
+    if (outs.length) { for (const o of outs) { if (o.itens.length) monAvisarChrome(o.serventia, o.itens); await monEntregar({ leitura: { na: o.na, pre: o.pre, base: o.base, estado: o.estado, serventia: o.serventia, versao }, itens: o.itens }); } }
+    else await monEntregar({ leitura: { na: res.na, pre: res.pre, base: res.base, estado: res.estado, serventia: res.serventia, versao }, itens: [] });
+  }
   return res;
 }
 
@@ -131,17 +169,27 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       if (typeof m.ligado === "boolean") cfg.ligado = m.ligado;
       if (m.modos && typeof m.modos === "object") cfg.modos = { na: m.modos.na !== false, pre: m.modos.pre !== false };
       if (Array.isArray(m.desligadas)) cfg.desligadas = m.desligadas.map((x) => String(x).slice(0, 200)).slice(0, 100);
+      if (Array.isArray(m.escolhidas)) cfg.escolhidas = [...new Set(m.escolhidas.map((x) => String(x).slice(0, 200)))].slice(0, 100);      // as serventias que a pessoa quer monitorar (o monitor troca de serventia sozinho para lê-las)
       if (typeof m.chave === "string") cfg.chave = /^cm_[0-9a-f]{48}$/.test(m.chave) ? m.chave : "";
       await monSalvarCfg(cfg); await monGarantirAlarme();
       if (m.agora && cfg.ligado) monCiclo("config").catch(() => {});
       return { ok: true };
     }
+    if (m.acao === "monitor-lista") {      // só lê a lista de serventias da pessoa (não troca de serventia, não abre processo)
+      try { await garantirOffscreen(); const l = await ler("lista", await baixar(LISTA)); if (l.logado) await monGuardarLista(l.itens); return { ok: true, logado: !!l.logado, n: (l.itens || []).length }; } catch (e) { return { ok: false, erro: String(e.message || e) }; }
+    }
     if (m.acao === "monitor-agora") return { ok: true, resultado: await monCiclo("manual") };
     if (m.acao === "monitor-estado") {
-      const cfg = await monCfg(), { mon_estado: estado = null, mon_serv: serv = {}, mon_mem: mem = {}, mon_fila: fila = [], mon_chave_ruim: ruim = 0 } = await chrome.storage.local.get(["mon_estado", "mon_serv", "mon_mem", "mon_fila", "mon_chave_ruim"]);
+      const cfg = await monCfg(), { mon_estado: estado = null, mon_serv: serv = {}, mon_mem: mem = {}, mon_fila: fila = [], mon_chave_ruim: ruim = 0, mon_lista: lst = null, estado: painel = null } = await chrome.storage.local.get(["mon_estado", "mon_serv", "mon_mem", "mon_fila", "mon_chave_ruim", "mon_lista", "estado"]);
       const al = await chrome.alarms.get(MON.ALARME);
-      return { ok: true, versao: chrome.runtime.getManifest().version, ligado: cfg.ligado, modos: cfg.modos, desligadas: cfg.desligadas, temChave: !!cfg.chave, chaveRecusada: !!ruim, estado, proximo: al ? al.scheduledTime : 0, pendentesEnvio: fila.length, lendo: !!monitorRodando,
-        serventias: Object.entries(serv).map(([k, v]) => ({ chave: k, nome: v.nome, visto: v.visto, memorizada: !!mem[k] })).sort((a, b) => b.visto - a.visto) };
+      // TODAS as serventias da pessoa (lista do Projudi + as já lidas pelo painel + as já vistas pelo monitor), cada uma uma vez
+      const todas = {};
+      for (const [k, v] of Object.entries(lst?.itens || {})) todas[k] = { chave: k, nome: v.nome, visto: 0, memorizada: false };
+      for (const sv of painel?.serventias || []) { const k = MonitorRegras.chaveServ(sv.serventia); if (k && !todas[k]) todas[k] = { chave: k, nome: sv.serventia, visto: 0, memorizada: false }; }
+      for (const [k, v] of Object.entries(serv)) todas[k] = { chave: k, nome: v.nome, visto: v.visto, memorizada: false };
+      for (const k of Object.keys(todas)) todas[k].memorizada = !!mem[k];
+      return { ok: true, versao: chrome.runtime.getManifest().version, ligado: cfg.ligado, modos: cfg.modos, desligadas: cfg.desligadas, escolhidas: Array.isArray(cfg.escolhidas) ? cfg.escolhidas : null, temChave: !!cfg.chave, chaveRecusada: !!ruim, estado, proximo: al ? al.scheduledTime : 0, pendentesEnvio: fila.length, lendo: !!monitorRodando,
+        serventias: Object.values(todas).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) };
     }
     return { ok: false, erro: "ação desconhecida" };
   })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));

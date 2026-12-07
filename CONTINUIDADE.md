@@ -712,6 +712,10 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Para estender às outras telas (esteira, popup, lote, modelos…): incluir `<link href="tema-holo.css">` e `<script src="tema-holo.js">` DEPOIS de `tema.css` e conferir cores fixas no JS/HTML da página (`grep '#[0-9a-f]\{6\}'`), uma tela por vez, com foto e teste.
 - Testes: `tests/e2e_plus_holo.py` (SHOTS=<pasta> salva imagens); `e2e_painel_plus`, `e2e_painel_ocultar`, `e2e_painel_aviso_agaia` seguem passando.
 
+## 5.9.18 — Monitor de conclusos com serventias ESCOLHIDAS (07/12/2026) — AGUARDANDO "pode publicar" (Studio e extensão juntos)
+- `monitor.js`: `cfg.escolhidas` (lista de chaves; nula = modo antigo). Com lista: troca de serventia na sessão, lê só as marcadas, volta para a que estava aberta, envia uma leitura por serventia. `monitor-lista` lê a lista de serventias (sem trocar); `monitor-estado` devolve TODAS as serventias + `escolhidas`. Estado "sem-escolha". Ponte `studio-base.js` aceita `fase: "lista"` e `escolhidas`.
+- Teste novo `tests/e2e_monitor_escolhidas.py`; `e2e_monitor_conclusos.py` (modo antigo) continua passando.
+
 ## 5.9.17 — Tema único em todas as telas, "Painel completo" descontinuado, "já sentenciado" na Sentença com vídeo (07/12/2026) — AGUARDANDO "pode publicar"
 - Tema holográfico escuro agora é o ÚNICO (sem botão de trocar): Painel Plus, Esteira, janelinha e as telas agaia-prompts, baixar, captura, devolver, ferramentas, lote, modelos, ocr, pdf-studio, refazer, sentenca-video, texto, varredura. Fundo na tag html (preenche a tela toda). Ainda sem holo (estilos próprios): iniciar, pauta*, seeu, leis, dossie-ver, pdf-lado.
 - "Abrir painel completo" removido (janelinha, Inicie aqui, tile do Plus). `painel.html/js` ficam no pacote, sem entrada. Auditoria: tudo já estava no Plus; acrescentado "Diagnosticar tela da IA" no Inicie aqui.
