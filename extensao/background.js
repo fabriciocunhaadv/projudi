@@ -331,6 +331,17 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
     })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));
     return true;
   }
+  if (m?.acao === "dossie-movs" || m?.acao === "dossie-texto") {      // "Reavaliar com os autos": lista das movimentações do dossiê / texto do OCR só das escolhidas. Só lê o que a extensão já guardou.
+    (async () => {
+      const chave = DossieRegras.chaveDe(m.processo); if (!chave) return { ok: false, erro: "número de processo inválido" };
+      const e = await Dossie.estadoDoDossie(m.processo); if (e.situacao !== "pronto") return { ok: false, erro: e.motivo || "Os autos deste processo não estão disponíveis.", situacao: e.situacao };
+      const txt = await Dossie.lerTexto(chave); if (!txt) return { ok: false, erro: "O texto dos autos não foi guardado (processo baixado por uma versão antiga). Use “Baixar o processo de novo”.", situacao: "sem-texto" };
+      if (m.acao === "dossie-movs") return { ok: true, movs: DossieRegras.listaDeMovs(txt), paginas: e.registro?.paginas || 0 };
+      const movs = Array.isArray(m.movs) ? m.movs.map(Number).filter((n) => n > 0).slice(0, 3000) : [], r = DossieRegras.textoDasMovs(txt, movs);
+      return { ok: true, texto: r.texto, cortado: r.cortado, movs: movs.length };
+    })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));
+    return true;
+  }
   if (m?.acao === "dossie-baixar") {      // "Baixar o processo de novo": monta um lote de UM processo (só baixar + OCR + salvar) a partir da última leitura do Projudi
     (async () => {
       const chave = DossieRegras.chaveDe(m.processo); if (!chave) return { ok: false, erro: "número de processo inválido" };

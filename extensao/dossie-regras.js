@@ -31,6 +31,30 @@
     while ((m = re.exec(String(texto || ""))) && out.length < 20000) if (m[2]) out.push([+m[1], +m[2], m[3] ? +m[3] : 0, m[4] ? +m[4] : 0]);
     return out;
   }
-  const api = { indiceDoTexto, chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };
+  /** Pedaços do texto do OCR, um por página do PDF (cada um começa no marcador "[Página G de N | Mov. X, Arq. Y, Pág. P/T]"). Página sem carimbo herda a movimentação/arquivo da anterior. */
+  function trechosDoTexto(texto) {
+    const t = String(texto || ""), re = /\[Página\s+(\d{1,5})\s+de\s+\d{1,5}(?:\s*\|\s*Mov\.\s*(\d{1,5})(?:,\s*Arq\.\s*(\d{1,4}),\s*Pág\.\s*(\d{1,5})\/\d{1,5})?)?\]/g, marcas = []; let m;
+    while ((m = re.exec(t)) && marcas.length < 20000) marcas.push({ g: +m[1], mov: m[2] ? +m[2] : 0, arq: m[3] ? +m[3] : 0, pag: m[4] ? +m[4] : 0, ini: m.index });
+    let mov = 0, arq = 0;
+    return marcas.map((x, i) => { if (x.mov) { mov = x.mov; arq = x.arq || 0; } return { g: x.g, mov, arq: x.mov ? x.arq : arq, pag: x.pag, texto: t.slice(x.ini, i + 1 < marcas.length ? marcas[i + 1].ini : t.length) }; }).filter((x) => x.mov);
+  }
+  /** Lista de movimentações para o Studio escolher: número, título (quando o texto traz), páginas e os arquivos (Arq. 1..n) com a página do PDF onde cada um começa. */
+  function listaDeMovs(texto) {
+    const por = new Map();
+    for (const c of trechosDoTexto(texto)) {
+      let e = por.get(c.mov); if (!e) { e = { mov: c.mov, titulo: "", paginas: 0, pgPdf: c.g, arquivos: [] }; por.set(c.mov, e); }
+      e.paginas++; if (!e.titulo) { const t = c.texto.match(new RegExp("Movimenta[cç][aã]o\\s*" + c.mov + "\\s*:\\s*([^\\n]{1,80})", "i")); if (t) e.titulo = t[1].trim(); }
+      let a = e.arquivos.find((x) => x.arq === c.arq); if (!a) { a = { arq: c.arq, n: 0, de: c.pag, ate: c.pag, pgPdf: c.g }; e.arquivos.push(a); }
+      a.n++; if (c.pag) { a.de = a.de ? Math.min(a.de, c.pag) : c.pag; a.ate = Math.max(a.ate, c.pag); }
+    }
+    return [...por.values()].sort((a, b) => a.pgPdf - b.pgPdf);
+  }
+  /** Texto só das movimentações escolhidas (com os marcadores de página, para a IA poder citar "Mov./Arq./Pág."). movs vazio/nulo = todas. */
+  function textoDasMovs(texto, movs, limite = 1400000) {
+    const sel = Array.isArray(movs) && movs.length ? new Set(movs.map(Number)) : null; let out = "", cortado = false;
+    for (const c of trechosDoTexto(texto)) { if (sel && !sel.has(c.mov)) continue; if (out.length + c.texto.length > limite) { cortado = true; break; } out += c.texto; }
+    return { texto: out, cortado };
+  }
+  const api = { indiceDoTexto, trechosDoTexto, listaDeMovs, textoDasMovs, chaveDe, montarRegistro, quemApagar, situacao, linhaDoPainel, DIAS_GUARDA, MAX_DOSSIES };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else g.DossieRegras = api;
 })(typeof globalThis !== "undefined" ? globalThis : self);

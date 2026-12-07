@@ -19,4 +19,11 @@ const idx = R.indiceDoTexto("[Página 1 de 230]\ncapa\n[Página 12 de 230 | Mov.
 ok(JSON.stringify(idx) === JSON.stringify([[12, 79, 1, 1], [13, 79, 1, 2], [15, 80, 0, 0], [16, 81, 2, 1]]), "índice página -> Mov./Arq./Pág. lido dos marcadores do OCR (página sem carimbo fica de fora)");
 ok(R.indiceDoTexto("").length === 0 && R.indiceDoTexto(null).length === 0, "texto vazio não quebra");
 ok(R.montarRegistro({ processo: "5803038-57.2023.8.09.0166", indice: idx }).indice.length === 4, "o registro leva o índice");
+const T = "[Página 1 de 5 | Mov. 14, Arq. 1, Pág. 1/2]\nMovimentação 14: Petição\nolá\n[Página 2 de 5 | Mov. 14, Arq. 1, Pág. 2/2]\nb\n[Página 3 de 5 | Mov. 26, Arq. 2, Pág. 1/1]\nMovimentação 26: Decisão\nc\n[Página 4 de 5]\nsem carimbo\n[Página 5 de 5 | Mov. 30, Arq. 1, Pág. 1/1]\nz";
+const L = R.listaDeMovs(T);
+ok(L.length === 3 && L[0].mov === 14 && L[0].titulo === "Petição" && L[0].paginas === 2 && L[0].arquivos[0].de === 1 && L[0].arquivos[0].ate === 2, "lista de movimentações: número, título, páginas e arquivo");
+ok(L[1].mov === 26 && L[1].arquivos[0].arq === 2 && L[1].pgPdf === 3 && L[1].paginas === 2, "página sem carimbo entra na movimentação anterior; guarda a página do PDF onde começa");
+ok(R.textoDasMovs(T, [26]).texto.includes("Movimentação 26") && !R.textoDasMovs(T, [26]).texto.includes("olá") && !R.textoDasMovs(T, [26]).texto.includes("Mov. 30"), "texto só das movimentações escolhidas");
+ok(R.textoDasMovs(T, []).texto === T && R.textoDasMovs(T, null).texto === T, "sem escolha = todas");
+ok(R.textoDasMovs(T, [], 120).cortado === true && R.listaDeMovs("").length === 0, "limite de tamanho avisa que cortou; texto vazio não quebra");
 console.log(falhas ? "FALHAS: " + falhas : "TUDO OK"); process.exit(falhas ? 1 : 0);

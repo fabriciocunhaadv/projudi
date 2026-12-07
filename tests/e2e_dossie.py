@@ -7,6 +7,7 @@ RAIZ = Path(__file__).parent.parent / "extensao"
 PROC = "5803038-57.2023.8.09.0166"; CHAVE = "580303857"
 PDF = base64.b64encode(b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF").decode()
 falhas = []
+TXT = "[Página 1 de 3 | Mov. 14, Arq. 1, Pág. 1/1]\nMovimentação 14: Petição\nolá\n[Página 2 de 3 | Mov. 26, Arq. 2, Pág. 1/1]\nMovimentação 26: Decisão\ndeferido\n[Página 3 de 3 | Mov. 30, Arq. 1, Pág. 1/1]\nfim"
 def ok(c, m):
     print(("ok: " if c else "FALHOU: ") + m); (c or falhas.append(m))
 tmp = Path(tempfile.mkdtemp()); ext = tmp / "ext"; shutil.copytree(RAIZ, ext)
@@ -26,14 +27,22 @@ with sync_playwright() as p:
         if itens and itens[0]["state"] == "complete": break
         time.sleep(0.5)
     arquivo = itens[0]["filename"]; print("arquivo:", arquivo)
-    reg = sw.evaluate("([a, b]) => Dossie.registrarDossie({ processo: '" + PROC + "', serventia: 'Vara de Família', pasta: 'Projudi/x', arquivo: a, paginas: 230, ocr: 148, puladas: 2 }, Uint8Array.from(atob(b), (c) => c.charCodeAt(0)))", [arquivo, PDF])
+    reg = sw.evaluate("([a, b, t]) => Dossie.registrarDossie({ processo: '" + PROC + "', serventia: 'Vara de Família', pasta: 'Projudi/x', arquivo: a, paginas: 230, ocr: 148, puladas: 2 }, Uint8Array.from(atob(b), (c) => c.charCodeAt(0)), t)", [arquivo, PDF, TXT])
     ok(reg and reg["chave"] == CHAVE, "registrarDossie guarda a cópia e o registro")
     r = pedir({"acao": "dossie-estado", "processo": PROC})(pgx)
     ok(r["situacao"] == "pronto" and r["registro"]["paginas"] == 230 and r["registro"]["ocr"] == 148, f"arquivo existe e cópia guardada: pronto ({r.get('situacao')})")
+    r = pedir({"acao": "dossie-movs", "processo": PROC})(pgx)
+    ok(r["ok"] and [x["mov"] for x in r["movs"]] == [14, 26, 30] and r["movs"][1]["titulo"] == "Decisão", f"lista de movimentações do dossiê ({[x['mov'] for x in r.get('movs', [])]})")
+    r = pedir({"acao": "dossie-texto", "processo": PROC, "movs": [26]})(pgx)
+    ok(r["ok"] and "deferido" in r["texto"] and "olá" not in r["texto"] and "fim" not in r["texto"], "texto só da movimentação escolhida")
+    r = pedir({"acao": "dossie-texto", "processo": PROC, "movs": []})(pgx)
+    ok(r["ok"] and "olá" in r["texto"] and "fim" in r["texto"], "sem escolha: texto de todas")
     # 2) o usuário APAGA o arquivo da pasta: o Studio deve saber ("não foi encontrado no computador")
     sw.evaluate("(i) => chrome.downloads.removeFile(i)", did); time.sleep(1)
     r = pedir({"acao": "dossie-estado", "processo": PROC})(pgx)
     ok(r["situacao"] == "sem-arquivo" and "não foi encontrado no computador" in r["motivo"], f"arquivo apagado do computador: {r.get('situacao')} / {r.get('motivo', '')[:60]!r}")
+    r = pedir({"acao": "dossie-movs", "processo": PROC})(pgx)
+    ok((not r["ok"]) and r.get("situacao") == "sem-arquivo", "arquivo apagado: a lista de movimentações também avisa (não lê de cópia escondida)")
     # 3) "Baixar o processo de novo": monta um lote de UM processo a partir das listas lidas; não duplica enquanto roda
     r = pedir({"acao": "dossie-baixar", "processo": PROC})(pgx); ok((not r["ok"]) and "Não achei este processo" in r["erro"], "processo fora das listas da extensão: orienta a verificar")
     sw.evaluate("() => chrome.storage.local.set({ estado: { status: 'ok', quando: Date.now(), serventias: [{ serventia: 'Vara de Família e Sucessões', perfil: 'Juiz', url: 'Usuario?x=1', processos: { naoAnalisadas: [], preAnalisadas: [{ processo: '" + PROC + "', url: 'BuscaProcesso?Id=1', classificador: 'Conclusos' }] } }] } })")

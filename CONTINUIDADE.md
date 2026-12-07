@@ -676,3 +676,12 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Novo: o registro do dossiê leva `indice` = [página do PDF, mov, arq, pág. do arquivo] lido dos marcadores do OCR (`DossieRegras.indiceDoTexto`, calculado em `ocr.js` com `textoDoPdf`); `dossie-estado` o devolve em `registro.indice`; o Studio usa nos chips Mov./Arq./Pág. → página do PDF.
 - Testes: `tests/dossie_regras.test.js` (índice), `tests/e2e_dossie.py` e regressão (gerarpdf etc.) passam.
 - LIÇÃO: `python3 empacotar.py | tail -1` esconde a recusa do empacotador (código de saída da pipe é o do tail); conferir sempre que o zip novo foi gerado (`ls publicacao`) antes de enviar.
+
+## 5.9.10 — Reavaliar com os autos (etapa 3 do desenho v3)
+- **O que mudou (aditivo):** o dossiê agora guarda também o TEXTO do OCR (IndexedDB, chave `dossietxt:<chave>`; apagado junto com a cópia do PDF). `ocr.js` passa o texto já extraído para `registrarDossie(d, bytes, texto)`. Dossiês feitos pela 5.9.9 ou antes não têm texto: o Studio avisa e manda "Baixar o processo de novo".
+- **Regras puras** (`dossie-regras.js`): `trechosDoTexto`, `listaDeMovs` (mov, título, páginas, arquivos Arq. 1..n com páginas do arquivo e página do PDF), `textoDasMovs(texto, movs, limite)`. Testes em `tests/dossie_regras.test.js` e `tests/e2e_dossie.py`.
+- **Ações do background:** `dossie-movs` (lista) e `dossie-texto` (texto só das movimentações escolhidas; vazio = todas; corta em 1,4 mi de caracteres e avisa). Só leem o que a extensão já guardou; se o arquivo da pasta sumiu, respondem `sem-arquivo`.
+- **Ponte:** `__projudi:"dossie"` ganhou as fases `movs` e `texto`; recurso novo `dossie-reavaliar` (o Studio só mostra a aba "Reavaliar" se a extensão tiver esse recurso).
+- **Privacidade:** o texto do OCR só sai da extensão quando o usuário clica em "Reavaliar" no Studio.
+- Lição repetida: conferir SEMPRE que `publicacao/projudi-extensao-<versão>.zip` existe depois de `empacotar.py` (não usar `| tail -1` para esconder recusa).
+
