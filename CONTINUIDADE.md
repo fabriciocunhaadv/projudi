@@ -705,3 +705,9 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Correções: (1) `textoDoPdf(bytes,{processo})`/`carimboDaPagina(t, cnj)` só aceitam carimbo com o número DESTE processo (`ocr.js` passa o CNJ); (2) `mesclarMovs`: com a tabela do Projudi carregada, ela manda — movimentação acima da última (maxTab) é descartada, e movimentação que o Projudi marca SEM arquivo (`comArquivos:false`) não herda páginas do PDF (fica "sem arquivo", não marcável).
 - Studio: a lista do Reavaliar usa a altura toda do painel (antes 42vh fixo, cortava a lista com espaço sobrando).
 - Testes: `tests/dossie_regras.test.js`, `tests/e2e_dossie.py`.
+
+## 5.9.15 — Painel Plus no tema "holográfico escuro" (aprovado no desenho de 07/12/2026)
+- Arquivos novos: `extensao/tema-holo.css` (troca as VARIÁVEIS de `tema.css` — azul escuro, vidro, brilho — e acrescenta o estilo; só vale com `<html data-holo>`) e `extensao/tema-holo.js` (liga sozinho; botão `[data-holo-alternar]` volta ao tema anterior; escolha em `localStorage.projudi_holo`).
+- Aplicado SÓ em `plus.html` (menu de categorias à esquerda, medidores circulares nos 5 números via `--p`/`--c` em `plus.js`, vidro nos blocos e quadros de ferramentas; cores fixas do dossiê trocadas por variáveis). Nenhuma função, id ou testid mudou.
+- Para estender às outras telas (esteira, popup, lote, modelos…): incluir `<link href="tema-holo.css">` e `<script src="tema-holo.js">` DEPOIS de `tema.css` e conferir cores fixas no JS/HTML da página (`grep '#[0-9a-f]\{6\}'`), uma tela por vez, com foto e teste.
+- Testes: `tests/e2e_plus_holo.py` (SHOTS=<pasta> salva imagens); `e2e_painel_plus`, `e2e_painel_ocultar`, `e2e_painel_aviso_agaia` seguem passando.

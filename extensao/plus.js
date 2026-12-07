@@ -73,7 +73,7 @@ function desenharCartoes() {
   const sv = doFiltro(), it = itensFiltrados();
   const val = { conclusos: sv.reduce((n, s) => n + soma(s, "naoAnalisadas") + soma(s, "preAnalisadas"), 0), pre: sv.reduce((n, s) => n + soma(s, "preAnalisadas"), 0),
     fila: it.filter((i) => grupo(i) === "fila").length, prontas: it.filter((i) => grupo(i) === "prontas").length, erro: it.filter((i) => grupo(i) === "erro").length };
-  $("cartoes").innerHTML = CARTOES.map((c) => `<button class="cartao${filtroCartao === c.id ? " sel" : ""}" data-c="${c.id}" data-testid="plus-cartao-${c.id}" title="${esc(c.dica)}"><i style="background:${c.cor}"></i><b>${val[c.id]}</b><span>${c.rotulo}</span></button>`).join("");
+  $("cartoes").innerHTML = CARTOES.map((c) => `<button class="cartao${filtroCartao === c.id ? " sel" : ""}" data-c="${c.id}" data-testid="plus-cartao-${c.id}" style="--p:${c.id === "conclusos" ? (val.conclusos ? 100 : 0) : Math.min(100, Math.round((val[c.id] / Math.max(1, val.conclusos)) * 100))};--c:${c.cor}" title="${esc(c.dica)}"><i style="background:${c.cor}"></i><b>${val[c.id]}</b><span>${c.rotulo}</span></button>`).join("");
   $("cartoes").querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { filtroCartao = filtroCartao === b.dataset.c ? "" : b.dataset.c; desenhar(); }));
 }
 // DOSSIÊS dos processos (só informação): o que a extensão já baixou e guardou (PDF + OCR) e o que está sendo baixado agora. Sem nenhuma opção: a extensão faz sempre do mesmo jeito.
@@ -82,9 +82,9 @@ async function desenharDossies() {
   try {
     const lista = await listarDossies(), g = await chrome.storage.local.get(null), agora = Date.now();
     const andando = Object.keys(g).filter((k) => k.startsWith("lote_prog_") && agora - (g[k]?.t || 0) < 10 * 60000 && !g["lote_fim_" + k.slice(10)]).map((k) => g[k]);
-    const linhas = [...andando.map((a) => `<div class="fila-item" style="padding:6px 0;border-bottom:1px dashed #e2e8f0"><span style="color:#1e40af;font-weight:700">⏳ em andamento</span> · ${esc(String(a.txt || "preparando…").slice(0, 110))}</div>`),
-      ...lista.slice(0, 12).map((r) => `<div class="fila-item" style="padding:6px 0;border-bottom:1px dashed #e2e8f0"><b style="font-family:ui-monospace,monospace">${esc(r.processo)}</b> <span style="color:#64748b">· ${esc(r.serventia || "")}</span><br><span style="color:#065f46;font-weight:700;font-size:12px">${esc(DossieRegras.linhaDoPainel(r))}</span><br><span style="color:#64748b;font-size:11px;font-family:ui-monospace,monospace">${esc(r.arquivo || r.pasta || "")}</span></div>`)];
-    el.innerHTML = linhas.length ? linhas.join("") + `<div style="color:#64748b;font-size:12px;margin-top:6px">${lista.length} dossiê(s) guardado(s) · a cópia interna é apagada sozinha depois de 30 dias (o arquivo da pasta de downloads é seu e nunca é apagado).</div>` : '<div style="color:#64748b">Nenhum processo preparado ainda. Quando algum motor analisar um processo, o PDF e o OCR aparecem aqui.</div>';
+    const linhas = [...andando.map((a) => `<div class="fila-item" style="padding:6px 0;border-bottom:1px dashed var(--line)"><span style="color:var(--brand);font-weight:700">⏳ em andamento</span> · ${esc(String(a.txt || "preparando…").slice(0, 110))}</div>`),
+      ...lista.slice(0, 12).map((r) => `<div class="fila-item" style="padding:6px 0;border-bottom:1px dashed var(--line)"><b style="font-family:ui-monospace,monospace">${esc(r.processo)}</b> <span style="color:var(--muted)">· ${esc(r.serventia || "")}</span><br><span style="color:var(--ok);font-weight:700;font-size:12px">${esc(DossieRegras.linhaDoPainel(r))}</span><br><span style="color:var(--muted);font-size:11px;font-family:ui-monospace,monospace">${esc(r.arquivo || r.pasta || "")}</span></div>`)];
+    el.innerHTML = linhas.length ? linhas.join("") + `<div style="color:var(--muted);font-size:12px;margin-top:6px">${lista.length} dossiê(s) guardado(s) · a cópia interna é apagada sozinha depois de 30 dias (o arquivo da pasta de downloads é seu e nunca é apagado).</div>` : '<div style="color:var(--muted)">Nenhum processo preparado ainda. Quando algum motor analisar um processo, o PDF e o OCR aparecem aqui.</div>';
   } catch (e) { el.textContent = ""; }
 }
 function desenharFila() {
