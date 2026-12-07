@@ -77,6 +77,13 @@ def main():
         # as duas
         msg({"acao": "monitor-config", "escolhidas": [KA, KB]}); chamadas.clear(); envios.clear()
         r = ciclo(); v(r["estado"] == "ok" and len(envios) == 2 and {x["corpo"]["leitura"]["serventia"] for x in envios} == {SERV_A, SERV_B}, f"duas marcadas: lê e envia as duas ({r['serventia']})")
+        # ocultar no Painel Plus: some do monitor e nem é lida
+        pg.evaluate("(n) => chrome.storage.sync.set({ ocultas: { servs: [n], cargos: [] } })", SERV_B)
+        e = msg({"acao": "monitor-estado"}); v([x["chave"] for x in e["serventias"]] == [KA] and e["escolhidas"] == [KA], f"serventia oculta no Painel Plus some da lista e das escolhidas ({[x['chave'] for x in e['serventias']]})")
+        chamadas.clear(); envios.clear(); r = ciclo()
+        v(len(envios) == 1 and envios[0]["corpo"]["leitura"]["serventia"] == SERV_A and not any("a1=9" in c for c in chamadas), "o monitor não lê a serventia oculta")
+        perf = pg.evaluate("async () => (await chrome.storage.local.get('mon_lista')).mon_lista.bruto.find((i) => i.serventia.startsWith('Mont')).perfil"); pg.evaluate("(c) => chrome.storage.sync.set({ ocultas: { servs: [], cargos: [c] } })", perf)
+        e = msg({"acao": "monitor-estado"}); v([x["chave"] for x in e["serventias"]] == [KB], f"cargo oculto esconde as serventias desse cargo ({[x['chave'] for x in e['serventias']]})")
         ctx.close()
     print("FALHAS:", falhas); raise SystemExit(1 if falhas else 0)
 if __name__ == "__main__": main()

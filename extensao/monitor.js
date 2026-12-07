@@ -96,9 +96,10 @@ async function monUmaServentia(cfg, nome, r) {
 
 /** Guarda a lista de TODAS as serventias da pessoa ("Minhas serventias" do Projudi) para o Studio mostrar e ela escolher quais monitorar. */
 async function monGuardarLista(itens) {
-  const mapa = {}; for (const i of itens || []) { const k = MonitorRegras.chaveServ(i.serventia); if (k && !mapa[k]) mapa[k] = { nome: i.serventia, perfil: i.perfil || "" }; }
-  await chrome.storage.local.set({ mon_lista: { ts: Date.now(), itens: mapa } });
+  await chrome.storage.local.set({ mon_lista: { ts: Date.now(), bruto: (itens || []).map((i) => ({ serventia: i.serventia, perfil: i.perfil || "", href: i.href || "" })).slice(0, 500) } });
 }
+/** Serventias que a pessoa OCULTOU no Painel Plus (a serventia inteira ou todo um cargo): o monitor não mostra nem lê. */
+const monOculta = (oc, i) => oc.servs.includes(i.serventia) || oc.cargos.includes(i.perfil);
 
 /** Um ciclo do monitor. Devolve o estado ("ok", "deslogado", "sem-tabela", "sem-serventia", "sem-escolha", "trocou", "ignorada", "ocupado", "desligado", "erro").
  *  Modo ESCOLHIDAS (cfg.escolhidas é uma lista): percorre só as serventias que a pessoa marcou no Studio, trocando de serventia na sessão (como o "Verificar agora") e voltando para a que estava aberta.
@@ -124,7 +125,7 @@ async function monCiclo(origem = "alarme") {
       Object.assign(res, { estado: o.estado, na: o.na, pre: o.pre, novos: o.novos, base: o.base, erro: o.erro });
     } else {
       const lista = await ler("lista", await baixar(LISTA)); await monGuardarLista(lista.itens);
-      const vistas = new Set(), alvos = lista.itens.filter((i) => { const k = MonitorRegras.chaveServ(i.serventia); if (!cfg.escolhidas.includes(k) || vistas.has(k)) return false; vistas.add(k); return true; });
+      const oc = await getOcultas(), vistas = new Set(), alvos = lista.itens.filter((i) => { if (monOculta(oc, i)) return false; const k = MonitorRegras.chaveServ(i.serventia); if (!cfg.escolhidas.includes(k) || vistas.has(k)) return false; vistas.add(k); return true; });
       if (!alvos.length) res.estado = "sem-escolha";
       else {
         const original = r.serventiaTela, erros = [];
@@ -182,13 +183,15 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
     if (m.acao === "monitor-estado") {
       const cfg = await monCfg(), { mon_estado: estado = null, mon_serv: serv = {}, mon_mem: mem = {}, mon_fila: fila = [], mon_chave_ruim: ruim = 0, mon_lista: lst = null, estado: painel = null } = await chrome.storage.local.get(["mon_estado", "mon_serv", "mon_mem", "mon_fila", "mon_chave_ruim", "mon_lista", "estado"]);
       const al = await chrome.alarms.get(MON.ALARME);
-      // TODAS as serventias da pessoa (lista do Projudi + as já lidas pelo painel + as já vistas pelo monitor), cada uma uma vez
-      const todas = {};
-      for (const [k, v] of Object.entries(lst?.itens || {})) todas[k] = { chave: k, nome: v.nome, visto: 0, memorizada: false };
-      for (const sv of painel?.serventias || []) { const k = MonitorRegras.chaveServ(sv.serventia); if (k && !todas[k]) todas[k] = { chave: k, nome: sv.serventia, visto: 0, memorizada: false }; }
-      for (const [k, v] of Object.entries(serv)) todas[k] = { chave: k, nome: v.nome, visto: v.visto, memorizada: false };
+      // TODAS as serventias da pessoa que NÃO foram ocultadas no Painel Plus (lista do Projudi + as já lidas pelo painel + as já vistas pelo monitor), cada uma uma vez
+      const oc = await getOcultas(), todas = {}, bruto = lst?.bruto || [], ocultaKey = new Set(), visivelKey = new Set();
+      for (const i of bruto) { const k = MonitorRegras.chaveServ(i.serventia); (monOculta(oc, i) ? ocultaKey : visivelKey).add(k); }
+      const add = (k, nome, visto) => { if (!k || (ocultaKey.has(k) && !visivelKey.has(k)) || oc.servs.includes(nome)) return; todas[k] = { chave: k, nome, visto: visto || todas[k]?.visto || 0, memorizada: false }; };
+      for (const i of bruto) if (!monOculta(oc, i)) add(MonitorRegras.chaveServ(i.serventia), i.serventia, 0);
+      for (const sv of painel?.serventias || []) if (!monOculta(oc, sv)) add(MonitorRegras.chaveServ(sv.serventia), sv.serventia, 0);
+      for (const [k, v] of Object.entries(serv)) add(k, v.nome, v.visto);
       for (const k of Object.keys(todas)) todas[k].memorizada = !!mem[k];
-      return { ok: true, versao: chrome.runtime.getManifest().version, ligado: cfg.ligado, modos: cfg.modos, desligadas: cfg.desligadas, escolhidas: Array.isArray(cfg.escolhidas) ? cfg.escolhidas : null, temChave: !!cfg.chave, chaveRecusada: !!ruim, estado, proximo: al ? al.scheduledTime : 0, pendentesEnvio: fila.length, lendo: !!monitorRodando,
+      return { ok: true, versao: chrome.runtime.getManifest().version, ligado: cfg.ligado, modos: cfg.modos, desligadas: cfg.desligadas, escolhidas: Array.isArray(cfg.escolhidas) ? cfg.escolhidas.filter((k) => !!todas[k] || !bruto.length) : null, temChave: !!cfg.chave, chaveRecusada: !!ruim, estado, proximo: al ? al.scheduledTime : 0, pendentesEnvio: fila.length, lendo: !!monitorRodando,
         serventias: Object.values(todas).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")) };
     }
     return { ok: false, erro: "ação desconhecida" };

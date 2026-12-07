@@ -4,6 +4,8 @@ html[data-holo] {
   --bg: #030a1c; --card: rgba(22, 62, 140, .26); --fg: #e6f3ff; --muted: #9fc4e6; --line: rgba(125, 211, 252, .22); --line-forte: rgba(125, 211, 252, .4);
   --brand: #38bdf8; --brand-fg: #03111f; --brand-suave: rgba(56, 189, 248, .16); --ok: #34d399; --ok-suave: rgba(52, 211, 153, .14); --aviso: #fbbf24; --aviso-suave: rgba(251, 191, 36, .14);
   --erro: #fb7185; --erro-suave: rgba(251, 113, 133, .14); --radius: 18px; --sombra: 0 0 22px rgba(56, 189, 248, .14); --neo2: #6366f1; color-scheme: dark;
+  /* nomes antigos das telas com estilo próprio (Inicie aqui, Pauta, SEEU) */
+  --mut: var(--muted); --ac: var(--brand); --ac2: var(--brand-suave); --ok2: var(--ok-suave); --warn: var(--aviso); --warn2: var(--aviso-suave); --err: var(--erro); --err2: var(--erro-suave); --sh: var(--sombra); --vi: #a78bfa;
 }
 html[data-holo] { background: radial-gradient(900px 520px at 72% -8%, rgba(56, 189, 248, .22), transparent), radial-gradient(800px 500px at 0 110%, rgba(99, 102, 241, .22), transparent), linear-gradient(160deg, #030a1c, #06173a) fixed; background-color: #030a1c; min-height: 100%; }
 html[data-holo] body { background: transparent !important; background-attachment: scroll !important; position: relative; }
@@ -101,3 +103,7 @@ html[data-holo] #log, html[data-holo] pre, html[data-holo] .log, html[data-holo]
 html[data-holo] .erro, html[data-holo] .err, html[data-holo] [class*="e-erro"] { color: var(--erro) !important; }
 html[data-holo] .ok, html[data-holo] .sucesso { color: var(--ok) !important; }
 html[data-holo] small, html[data-holo] .dica, html[data-holo] .muted { color: var(--muted) !important; }
+@media (max-width: 720px) { html[data-holo] .d { width: 40px !important; } html[data-holo] .d:not(.on) { font-size: 0 !important; } html[data-holo] .d.on { width: 70px !important; margin: 0 -15px; font-size: 11px !important; } html[data-holo] body { overflow-x: hidden; } }
+html[data-holo] .folha, html[data-holo] .folha * { color: #111 !important; }      /* a folha da pauta é um papel branco de imprimir */
+html[data-holo] .barra { background: var(--card) !important; border-color: var(--line) !important; color: var(--fg); backdrop-filter: blur(10px); }
+html[data-holo] .barra * { color: inherit; }
