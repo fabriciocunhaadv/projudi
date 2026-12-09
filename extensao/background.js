@@ -326,7 +326,8 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
     (async () => {
       const e = await Dossie.estadoDoDossie(m.processo), j = (await chrome.storage.local.get("dossie_job_" + e.chave))["dossie_job_" + e.chave];
       let andamento = null;
-      if (j && Date.now() - j.em < 40 * 60000) { const d = await chrome.storage.local.get(["lote_prog_" + j.id + ":0", "lote_fim_" + j.id + ":0"]), fim = d["lote_fim_" + j.id + ":0"]; andamento = fim ? (fim.ok ? null : { erro: String(fim.erro || "falhou").slice(0, 200) }) : { txt: String(d["lote_prog_" + j.id + ":0"]?.txt || "preparando…").slice(0, 120) }; }
+      if (j && Date.now() - j.em < 40 * 60000) { const d = await chrome.storage.local.get(["lote_prog_" + j.id + ":0", "lote_fim_" + j.id + ":0"]), fim = d["lote_fim_" + j.id + ":0"]; const pr = d["lote_prog_" + j.id + ":0"], parou = !fim && Date.now() - Math.max(pr?.t || 0, j.em) > 6 * 60000;      // sem andamento novo há 6 min e sem resultado: a leitura parou (aba fechada, Projudi travado…)
+        andamento = fim ? (fim.ok ? null : { erro: String(fim.erro || "falhou").slice(0, 200) }) : parou ? { erro: "a leitura parou de responder (a aba da extensão pode ter sido fechada ou o Projudi travou)" } : { txt: String(pr?.txt || "preparando…").slice(0, 120) }; }
       return { ok: true, ...e, andamento };
     })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));
     return true;

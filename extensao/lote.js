@@ -358,6 +358,7 @@ async function processar(item, chave, pasta, etapa = () => {}, opcoes = {}) {
       const htmlOk = `✔ ${esc(p.processo)} — ${r.paginas} páginas (${r.ocr} com OCR) — salvo${st}${r.semAcesso?.length ? ` — ⚠ ${r.semAcesso.length} arquivo(s) sem acesso (sigilo/nível insuficiente), fora da análise: ${esc(r.semAcesso.slice(0, 6).join("; "))}` : ""}`; marca(i, htmlOk, "ok"); await guardarPronto(p.processo, htmlOk);
     } catch (e) {
       erros++; marca(i, `✖ ${esc(p.processo)} — ${esc(e.message)}`, "erro");
+      try { const kf = "lote_fim_" + id + ":" + i; if (!(await chrome.storage.local.get(kf))[kf]) await chrome.storage.local.set({ [kf]: { ok: false, erro: String(e.message || e).slice(0, 200) } }); } catch (e2) { /* sem storage */ }      // o Studio (autos ao lado) lê este resultado: sem isso ele ficava em "preparando" mesmo com a extensão já em erro
     }
     $("barra").value = i + 1;
   }

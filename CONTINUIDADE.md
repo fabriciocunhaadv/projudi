@@ -712,6 +712,10 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Para estender às outras telas (esteira, popup, lote, modelos…): incluir `<link href="tema-holo.css">` e `<script src="tema-holo.js">` DEPOIS de `tema.css` e conferir cores fixas no JS/HTML da página (`grep '#[0-9a-f]\{6\}'`), uma tela por vez, com foto e teste.
 - Testes: `tests/e2e_plus_holo.py` (SHOTS=<pasta> salva imagens); `e2e_painel_plus`, `e2e_painel_ocultar`, `e2e_painel_aviso_agaia` seguem passando.
 
+## 5.9.21 — Falha do download dos autos chega ao Studio (09/12/2026) — AGUARDANDO "pode publicar" (Studio e extensão juntos)
+- `lote.js`: quando o processo dá erro antes do OCR (Projudi sem resposta, janela Gerar PDF não abriu…), grava `lote_fim_<id>:<i>` com `ok:false` e o motivo (antes só a aba do lote mostrava o erro). `background.js` (`dossie-estado`): sem andamento há 6 min e sem resultado = "a leitura parou de responder". Antes o Studio ficava em "preparando os autos" por até 40 min.
+- Teste: `tests/e2e_dossie.py` (cenário 6). Studio: `AutosAoLado.tsx` mostra o erro, "Tentar baixar de novo"; "Extension context invalidated" vira mensagem clara + botão "Recarregar o Studio (F5)"; `teste_autos_ao_lado.py` (C2/C3).
+
 ## 5.9.20 — Recorte do processo para o Agaia e outras IAs, sem baixar de novo no Projudi (07/12/2026) — AGUARDANDO "pode publicar" (Studio e extensão juntos)
 - Novo `recorte-add.html/js` + `background.js` (`recorte-enviar`) + ponte `studio-base.js` (`__projudi: "recorte"`, recurso `recorte-autos`): monta um PDF só com as páginas das movimentações escolhidas (+ capa) a partir da cópia do dossiê (`DossieRegras.paginasDoRecorte`, pdf-lib) ou usa o PDF inteiro, e enfileira na esteira: Agaia = modo `agaiapdf`; IA de site = modo `ia` (usa o PDF guardado). Pede autorização do site da IA na própria aba, se faltar.
 - Testes: `tests/e2e_recorte.py`, `tests/dossie_regras.test.js` (recorte).
