@@ -20,8 +20,12 @@
   const resultado = () => document.getElementById("resultado_conteudo");
   const SEM_RESULTADO = /Aguardando Execu[cç][aã]o|Preencha os dados e execute/i;
   const textoResultado = () => texto(resultado());
-  const temResultado = () => { const t = textoResultado(); return t.length > 150 && !SEM_RESULTADO.test(t.slice(0, 200)); };
-  const executando = () => [...document.querySelectorAll("div,p,h4,h5,span")].some((e) => /Em execu[cç][aã]o pela AGAIA/i.test(e.textContent || "") && e.children.length === 0 && visivel(e));
+  // O Agaia passou a mostrar, DENTRO da área de resultado, a tela de fila ("Executando · Sua solicitação está sendo processada · Fila: execucao_imediata | wait_ms … | run_ms …"):
+  // ela tem mais de 150 caracteres e NÃO é a minuta. Sem este filtro a extensão a capturava como se fosse o resultado e o Studio salvava uma "minuta" sem partes e sem número.
+  const EM_FILA = /Sua solicita[cç][aã]o est[aá] sendo processada|resultado aparecer[aá] automaticamente|Fila:\s*execu[cç][aã]o|\bwait_ms\b|\brun_ms\b/i;
+  const telaDeFila = (t) => EM_FILA.test(String(t || "")) || /^\s*Executando\b/i.test(String(t || "").slice(0, 40));
+  const temResultado = () => { const t = textoResultado(); return t.length > 150 && !SEM_RESULTADO.test(t.slice(0, 200)) && !telaDeFila(t); };
+  const executando = () => telaDeFila(textoResultado()) || [...document.querySelectorAll("div,p,h4,h5,span")].some((e) => /Em execu[cç][aã]o pela AGAIA/i.test(e.textContent || "") && e.children.length === 0 && visivel(e));
   const naTelaDeLogin = () => /\/login\b/i.test(location.pathname) || !!document.querySelector("input[type=password]");
 
   // mensagens do Agaia (avisos, erros, janelas); as instruções fixas da tela não contam
@@ -197,6 +201,7 @@
           const buscando = status && visivel(status) && /Buscando jurisprud/i.test(texto(status));
           if (tam === ultimoTam) estavel++; else { estavel = 0; ultimoTam = tam; }
           if (estavel >= (buscando ? 30 : 6)) {
+            if (telaDeFila(resultado().innerText)) continue;      // última conferência: nunca entrega a tela de fila como se fosse a minuta
             return { ok: true, minutaHtml: resultado().innerHTML, minutaTexto: resultado().innerText.trim(), aproximado: pr.aproximado, prompt: pr.escolhido, movimentos: marcados || 0 };
           }
           continue;
