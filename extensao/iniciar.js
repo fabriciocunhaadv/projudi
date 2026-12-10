@@ -19,7 +19,7 @@ const nomeLupa = () => (lupaDoMagistrado() || funcaoStudio !== "assessor" ? "Lup
 const descLupa = () => (lupaDoMagistrado() || funcaoStudio !== "assessor" ? "Confere a minuta que o assessor já escreveu contra os autos." : "Confira e corrija as minutas dos estagiários contra os autos antes de seguirem para o magistrado.");
 let passo = 1, modo = "studio", verTodas = false, verOcultas = false, aviso = "", ocupado = false;
 // passo 3 (escolher os processos): o que o usuário desmarcou, filtros e opções do passo 4
-let excl = new Set(), incluirFeitos = false, filtroTexto = "", selSit = { naoAnalisadas: true, preAnalisadas: true }, iaId = "chatgpt", entrada = "pdf";
+let excl = new Set(), incluirFeitos = false, filtroTexto = "", selSit = { naoAnalisadas: true, preAnalisadas: true }, iaId = "chatgpt";
 const SITES_IA = { chatgpt: "ChatGPT", gemini: "Gemini", claude: "Claude", jusbrasil: "IA do Jusbrasil", minutaia: "Minuta IA" };
 const MODOS_STUDIO = ["studio", "lupa", "turbo", "ia"];      // modos que baixam o PDF e mandam para o Studio (o lote)
 const MODO_LOTE = { studio: "analise", lupa: "lupa", turbo: "turbo", ia: "ia" };
@@ -70,7 +70,6 @@ async function carregar() {
   const guardado = (await chrome.storage.local.get("iniciar_modo")).iniciar_modo;
   modo = guardado === "lupa" && !podeLupa() ? "studio" : [...MODOS_STUDIO, "agaia", "pdf"].includes(guardado) ? guardado : (perfilStudio === "magistrado" ? "lupa" : "studio");      // a Lupa só existe para magistrado (perfil do Studio)
   if (new URLSearchParams(location.search).get("lupa") && podeLupa()) { modo = "lupa"; passo = estado?.serventias?.length ? 3 : 1; }      // atalho do menu: abre já na Lupa
-  entrada = ((await chrome.storage.sync.get("esteiraConfig")).esteiraConfig || {}).entrada || "pdf";
   await carregarSituacao();
 }
 const salvarAuto = () => chrome.storage.sync.set({ automacao });
@@ -165,7 +164,7 @@ function telaPasso4() {      // o que fazer com eles, e PARA ONDE vai
   const noStudio = [
     ...(podeLupa() ? [["lupa", "🔎", nomeLupa(), descLupa(), mag, nPre === 0, "Marque ao menos um processo pré-analisado no passo anterior."]] : []),
     ["studio", "✨", "Análise principal", "Baixa o PDF com OCR e o Studio escreve a minuta (Gerar Minuta Judicial).", !mag, false, ""],
-    ["turbo", "⚡", "Análise Turbo", "Módulo Turbo independente: anexa o PDF com OCR, detecta o tipo sozinho e gera.", false, false, ""],
+    ["turbo", "⚡", "Análise Turbo", "Módulo Turbo independente: envia o texto extraído do PDF com OCR, detecta o tipo sozinho e gera.", false, false, ""],
     ["ia", "🌐", "IA externa", "Usa o ChatGPT, Gemini, Claude ou IA do Jusbrasil: a extensão anexa o PDF, cola o prompt e traz a minuta.", false, false, ""]];
   const fora = [["agaia", "🤖", "Enviar ao Agaia", "Para quem usa o Agaia. O Agaia lê o processo direto do Projudi, sem baixar PDF.", false, false, ""],
     ["pdf", "⬇", "Só baixar os PDFs", "Baixa cada processo em PDF com OCR, sem analisar.", false, false, ""]];
@@ -175,7 +174,7 @@ function telaPasso4() {      // o que fazer com eles, e PARA ONDE vai
   const agaiaAviso = modo === "agaia" ? '<div class="line w" data-testid="iniciar-aviso-agaia">⚠️ <span><b>O nome do prompt tem de ser IGUAL ao cadastrado no Agaia</b> (mesmas letras, acentos e espaços; o ideal é copiar e colar). Em branco, vale o prompt do Studio.</span></div>' : "";
   const lupaAviso = modo === "lupa" ? `<div class="line ${nPre ? "" : "w"}" data-testid="iniciar-aviso-lupa">🔎 <span>${nPre ? `A Lupa usa só os processos <b>pré-analisados</b> (os que já têm a minuta do assessor): <b>${dig(nPre)}</b> dos ${dig(sel.length)} marcados.` : "Nenhum processo pré-analisado está marcado. Volte ao passo 3 e marque ao menos um."}</span></div>` : "";
   const iaExtra = modo === "ia" ? `<div class="line">🌐 <span>IA: <select data-iaid>${Object.entries(SITES_IA).map(([k, v]) => `<option value="${k}" ${iaId === k ? "selected" : ""}>${v}</option>`).join("")}</select> <button class="btn" data-acao="iaperm" style="padding:5px 10px;font-size:13px">Autorizar este site</button> <button class="btn" data-acao="iadiag" data-testid="iniciar-ia-diag" style="padding:5px 10px;font-size:13px">Diagnosticar tela da IA</button> <small id="iaMsg" style="color:var(--mut)">Entre na IA no Chrome (login) antes de começar.</small></span></div>` : "";
-  const entradaExtra = ["studio", "lupa", "ia"].includes(modo) ? `<div class="line">📄 <span>Enviar os autos como: <select data-entrada><option value="pdf" ${entrada === "pdf" ? "selected" : ""}>PDF (arquivo completo)</option><option value="txt" ${entrada === "txt" ? "selected" : ""}>texto extraído do PDF com OCR (mais rápido)</option></select></span></div>` : "";
+  const entradaExtra = ["studio", "lupa"].includes(modo) ? `<div class="line" data-testid="iniciar-entrada-texto">📄 <span>Os autos vão ao Studio como <b>texto extraído do PDF com OCR</b> (mais rápido). O PDF com OCR continua salvo no seu computador.</span></div>` : "";
   return moldura("Passo 4 de 6 · O que fazer com eles?", `Você marcou <b>${dig(sel.length)}</b> processo${sel.length === 1 ? "" : "s"}. Escolha como analisar e <b>para onde</b> o resultado vai.`,
     `<h3 class="gh">Analisar no Studio <small>(baixa o PDF com OCR e envia)</small></h3><div class="opts">${noStudio.map(card).join("")}</div>` +
     `<h3 class="gh">Outras saídas</h3><div class="opts">${fora.map(card).join("")}</div>` +
@@ -276,7 +275,6 @@ document.addEventListener("change", (e) => {      // os prompts digitados valem 
   else if (d.sit !== undefined) { selSit[d.sit] = t.checked; desenhar(); }
   else if (t.matches?.("[data-feitos]")) { incluirFeitos = t.checked; desenhar(); }
   else if (d.iaid !== undefined) { iaId = t.value; }
-  else if (d.entrada !== undefined) { entrada = t.value; chrome.storage.sync.get("esteiraConfig").then(({ esteiraConfig = {} }) => chrome.storage.sync.set({ esteiraConfig: { ...esteiraConfig, entrada } })); }
   else if (d.promptagaia !== undefined) { automacao[d.promptagaia] = { ...automacao[d.promptagaia], promptAgaia: t.value.trim() }; salvarAuto(); }
 });
 

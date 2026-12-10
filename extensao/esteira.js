@@ -173,7 +173,7 @@ async function analisar(it) {
     if (!bytes) throw new Error("o PDF deste processo não está mais guardado");
     if (!it.prompt && (it.modo === "analise" || it.modo === "lupa" || it.modo === "ia")) throw Object.assign(new Error("este processo está sem prompt definido: a esteira não usa o prompt que estiver ativo no Studio (poderia ser de outra matéria). Defina o prompt da serventia no painel e envie de novo."), { semRetry: true });
     const { esteiraConfig = {} } = await chrome.storage.sync.get("esteiraConfig");
-    const comTexto = it.modo === "turbo" || ((it.modo === "analise" || (it.modo === "lupa" && it.minutaAssessor)) && esteiraConfig.entrada === "txt");      // Turbo: sempre texto; esteira principal: conforme a escolha do usuário (txt ou PDF)
+    const comTexto = it.modo === "turbo" || it.modo === "analise" || (it.modo === "lupa" && !!it.minutaAssessor);      // os autos vão SEMPRE como texto extraído do PDF com OCR (a opção de enviar o PDF foi retirada: os usuários a escolhiam por engano) do usuário (txt ou PDF)
     let texto = comTexto ? await textoDoPdf(bytes, { simples: true }) : "";
     if (texto) texto = (await quadroDoProcesso(texto)) + texto;      // movimentações da tela do processo (incluem as sem arquivo)
     if (comTexto && texto.replace(/\[Página \d+(?: de \d+)?[^\]]*\]|\s/g, "").length < 200) throw new Error("não consegui extrair texto do PDF (o OCR pode não ter funcionado)");
@@ -369,7 +369,7 @@ async function desenhar(forcar = false) {
         + `<select data-pp="${it.id}" title="Prompts do seu cadastro no Studio. Em “automático”, vale o prompt da serventia; se não houver, a extensão pergunta."><option value="">Prompt: automático (cadastro do Studio)</option>${prompts}</select></div>`);
     }
     if (it.estado === "erro" && it.promptOpcoes?.length) b.push(`<br><select data-a-sel="${it.id}" title="Prompts que existem no seu Studio"><option value="">— escolha o prompt —</option>${it.promptOpcoes.map((o) => `<option value="${esc(o)}"${o === it.promptEscolhido ? " selected" : ""}>${esc(o)}</option>`).join("")}</select> <button data-a="usarprompt" data-id="${it.id}">Usar este prompt e analisar</button>`);
-    if (it.estado === "erro" && it.grande) b.push(`<button data-a="normal" data-id="${it.id}" title="Refaz este processo na análise normal do Studio (PDF/texto completo, sem o Módulo Turbo)">Usar a análise normal</button>`);
+    if (it.estado === "erro" && it.grande) b.push(`<button data-a="normal" data-id="${it.id}" title="Refaz este processo na análise normal do Studio (texto completo, sem o Módulo Turbo)">Usar a análise normal</button>`);
     if (it.modo === "mesa" && it.estado === "concluido") b.push(`<label title="Inclui esta audiência na pauta (formato do modelo do gabinete)"><input type="checkbox" data-pauta="${it.id}" ${it.pautaSel ? "checked" : ""}> incluir na pauta</label>`);
     if (it.estado === "concluido" && (it.minuta || "").length > 200) b.push(`<button data-a="copiar" data-id="${it.id}" title="Copia a minuta que a extensão recebeu do Studio (garantia caso ela não apareça no Histórico do app)">📋 Copiar minuta</button>`);
     b.push(`<button data-a="excluir" data-id="${it.id}" title="Tira este processo da fila e apaga o PDF guardado (não mexe no Projudi nem nos arquivos já baixados)">🗑 Excluir</button>`);
@@ -435,8 +435,6 @@ $("linhas").addEventListener("click", async (ev) => {
   if (a === "projudi") { const it = (await todos()).find((x) => x.id === id), t = await abrirNoProjudi(it, absoluta(it.urlPre || it.url), true); await atualizar(id, { abas: { ...(it.abas || {}), projudi: t.id } }); }
   passo();
 });
-chrome.storage.sync.get("esteiraConfig").then(({ esteiraConfig = {} }) => { $("entrada").value = esteiraConfig.entrada || "pdf"; });
-$("entrada").onchange = async () => { const { esteiraConfig = {} } = await chrome.storage.sync.get("esteiraConfig"); chrome.storage.sync.set({ esteiraConfig: { ...esteiraConfig, entrada: $("entrada").value } }); };
 // Recuperação: coloca na fila PDFs "número-OCR.pdf" que já estão no computador (a fila foi perdida ou os PDFs vieram de fora).
 // Declarações exigidas pelo Agaia em processo sigiloso. São do USUÁRIO: a extensão só as marca depois que ele as aceita aqui (uma vez para este processo).
 function confirmarDeclaracoes(it) {

@@ -41,7 +41,7 @@ STUDIO = """<html><head><meta charset="utf-8"><title>Assessor Judicial</title></
 <button title="Nova Análise" onclick="novaAnalise()">Nova Análise</button>
 <button title="Teses &amp; Modelos" onclick="document.getElementById('modal').style.display='block'">Teses &amp; Modelos</button>
 <select id="promptsel"><option value="a">Outros Área Judicial - Criminal</option><option value="b">Outros Área Judicial - Família e Sucessões</option><option value="c">Outros Área Judicial - Juizado Especial Cível</option></select>
-<div id="tour-input-panel"><button>PDF</button><button>Texto / Casos</button><button>Auto-Detectar</button><button>Sentença</button>
+<div id="tour-input-panel"><button>PDF</button><button onclick="document.getElementById('txtcasos').style.display='block'">Texto / Casos</button><textarea id="txtcasos" style="display:none;width:300px;height:60px"></textarea><button>Auto-Detectar</button><button>Sentença</button>
  <div id="drop"><input accept="application/pdf,.pdf" multiple class="hidden" type="file" id="autos"><span id="nomearq"></span></div>
  <button id="tour-execute-btn" onclick="executar()">Gerar Minuta Judicial</button></div>
 <div class="bg-white border rounded"><div class="p-3.5 border-b flex"><div class="flex items-center gap-2"><h3>Resultado &amp; Análise</h3></div><div id="barra" class="flex items-center gap-1.5 opacity-50 pointer-events-none text-xs"><button>Editar</button><button title="Copiar" onclick="navigator.clipboard.writeText(window.__min)">Copiar</button></div></div><div id="res"><h4>Aguardando Execução</h4></div></div>
@@ -50,6 +50,7 @@ STUDIO = """<html><head><meta charset="utf-8"><title>Assessor Judicial</title></
  <div id="base" style="display:none"><div class="bg-slate-50 border relative"><span>Base de Conhecimento do Gabinete (Nuvem):</span><button>Adicionar PDF</button><input accept="application/pdf,.pdf" multiple class="hidden" type="file" id="base-input"><div id="docs"></div></div></div></div>
 <script>
 window.__analises = [];
+setTimeout(()=>{ const t=document.getElementById('txtcasos'); if(t) t.addEventListener('input', e => { window.__ultimo = {nome: 'texto', tam: t.value.length, texto: t.value.slice(0, 4000)}; }); }, 0);
 function novaAnalise(){ document.getElementById('nomearq').textContent=''; document.getElementById('autos').value=''; const r=document.getElementById('res'); r.innerHTML='<h4>Aguardando Execução</h4>'; document.querySelector('.pointer-events-none-x'); document.getElementById('barra').className='flex items-center gap-1.5 opacity-50 pointer-events-none text-xs'; }
 document.getElementById('autos').addEventListener('change', e => { document.getElementById('nomearq').textContent = e.target.files[0].name; window.__ultimo = {nome: e.target.files[0].name, tam: e.target.files[0].size}; });
 function executar(){ const b=document.getElementById('tour-execute-btn'); b.disabled=true; b.textContent='Analisando…';
@@ -152,7 +153,8 @@ def main():
         assert len(studio.evaluate("window.__analises")) == 2
         analises = studio.evaluate("window.__analises"); print(analises)
         assert len(analises) == 2 and all(a["prompt"] == "Outros Área Judicial - Família e Sucessões" for a in analises), analises
-        assert [a["nome"] for a in analises] == ["5293296-60.2026.8.09.0166-OCR.pdf", "5000001-11.2026.8.09.0166-OCR.pdf"]
+        assert all(a["nome"] == "texto" and a["tam"] > 200 for a in analises), analises      # os autos vão como TEXTO extraído do PDF com OCR (não o PDF)
+        assert all("certidao de nascimento" in a["texto"] for a in analises), [a["texto"][:80] for a in analises]      # o texto do PDF com OCR chegou ao Studio nos dois
         pdf = subprocess.run(["pdftotext", "-layout", fins[0]["pdf"], "-"], capture_output=True, text=True).stdout.lower(); pdf = " ".join(pdf.split())
         ctx.close()
     assert "5293296-60.2026.8.09.0166" in pdf and "movimentacao 8 : juntada" in pdf       # carimbo do Projudi preservado

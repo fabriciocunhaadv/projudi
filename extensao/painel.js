@@ -58,7 +58,6 @@ async function carregarSituacao() {
 const celulaSit = (proc) => { const x = sitProc[proc]; return x ? `<span class="sit sit-${x.estado || "baixado"}">${x.icone} ${esc(x.texto)}</span>${x.esteira ? ' <a href="esteira.html" target="_blank">abrir esteira</a>' : ""}` : '<span class="sit-nada">não baixado</span>'; };
 const selCls = new Set(), selSit = new Set(["naoAnalisadas", "preAnalisadas"]), excluidos = new Set();   // seleção para baixar PDFs
 let opcoes = { atualizarBase: false, studio: false, modo: "analise", docs: false, refazer: false, iaId: "chatgpt" };   // o que fazer depois de baixar
-let entradaStudio = "pdf";
 let agaiaAvisoOculto = false;   // o usuário pediu para não mostrar mais a orientação do prompt do Agaia (guardado na conta do Chrome)
 let automacao = {};   // { serventia: { ativa, prompt, promptAgaia, agaiaIgual } } (agaiaIgual: o usuário confirmou que o prompt do Agaia é igual ao do Studio) — guardado na conta do Chrome (sincroniza entre computadores)
 const salvarAuto = () => chrome.storage.sync.set({ automacao });
@@ -153,10 +152,10 @@ function desenhar() {
       `<label><input type="checkbox" data-op="studio" ${opcoes.studio ? "checked" : ""}> <b>Iniciar a análise</b> de cada PDF no Studio, uma de cada vez, com o prompt da vara:</label>` +
       `<label class="radio"><input type="radio" name="modoStudio" data-modo="analise" ${opcoes.modo === "analise" ? "checked" : ""} ${opcoes.studio ? "" : "disabled"}> Análise dos processos (Gerar Minuta Judicial)</label>` +
       `<label class="radio"><input type="radio" name="modoStudio" data-modo="lupa" ${opcoes.modo === "lupa" ? "checked" : ""} ${opcoes.studio ? "" : "disabled"}> ${nomeLupa} <small>(pega a minuta do assessor em “Visualizar” das pré-analisadas, sobe os autos na Lupa e clica em Auditar)</small></label>` +
-      `<label class="radio"><input type="radio" name="modoStudio" data-modo="turbo" ${opcoes.modo === "turbo" ? "checked" : ""} ${opcoes.studio ? "" : "disabled"}> ⚡ Análise Turbo <small>(Módulo Turbo Independente: anexa o PDF com OCR, Auto-detectar, e gera)</small></label>` +
+      `<label class="radio"><input type="radio" name="modoStudio" data-modo="turbo" ${opcoes.modo === "turbo" ? "checked" : ""} ${opcoes.studio ? "" : "disabled"}> ⚡ Análise Turbo <small>(Módulo Turbo Independente: envia o texto extraído do PDF com OCR, Auto-detectar, e gera)</small></label>` +
       `<label class="radio"><input type="radio" name="modoStudio" data-modo="ia" ${opcoes.modo === "ia" ? "checked" : ""} ${opcoes.studio ? "" : "disabled"}> 🌐 IA externa <small>(a extensão anexa o PDF com OCR na IA escolhida, cola o prompt, espera a minuta e traz para o Histórico do Studio)</small></label>` +
       (opcoes.modo === "ia" ? `<div class="ia-ext"><label>IA: <select data-iaid ${opcoes.studio ? "" : "disabled"}>${Object.entries(SITES_IA).map(([k, v]) => `<option value="${k}" ${opcoes.iaId === k ? "selected" : ""}>${v.nome}</option>`).join("")}</select></label> <button type="button" data-ia-perm>Autorizar este site</button> <button type="button" data-ia-diag>Diagnosticar tela da IA</button> <small id="iaMsg">Entre na conta da IA nessa aba antes. O Studio cuida só do prompt e do Histórico.</small></div>` : "") +
-      `<label>Enviar os autos ao Studio como: <select data-entrada ${opcoes.studio ? "" : "disabled"}><option value="pdf" ${entradaStudio === "pdf" ? "selected" : ""}>PDF (arquivo completo)</option><option value="txt" ${entradaStudio === "txt" ? "selected" : ""}>texto extraído do PDF com OCR (mais rápido)</option></select> <small>(o .txt de cada processo também é salvo ao lado do PDF)</small></label></div>`;
+      `<label>Os autos vão ao Studio como <b>texto extraído do PDF com OCR</b> <small>(o .txt de cada processo também é salvo ao lado do PDF)</small></label></div>`;
     h += `<p><button id="baixarLote" ${fila2.length ? "" : "disabled"}>⬇ Baixar PDFs dos ${fila2.length} processo(s)</button> <small>Ordem da fila: “${esc(Ordenar.MODOS[$("modo").value])}”. Cada processo gera <b>número-OCR.pdf</b>.</small></p></div>` +
       `<div class="opcoes"><b>ou, sem baixar PDF:</b><br>` +
       (() => {
@@ -245,12 +244,10 @@ const nomeDaLupa = (sp) => (sp?.perfil === "magistrado" || sp?.perfil === "super
     for (const [serv, v] of Object.entries(automacao)) { if (!v || typeof v !== "object") continue; const o = antigo(serv); if (!o) continue; if (v.prompt === o.p) v.prompt = ""; if (v.arquivoModelos === o.a) v.arquivoModelos = ""; }
     salvarAuto(); await chrome.storage.sync.set({ palpitesLimpos: true });
   }
-  entradaStudio = ((await chrome.storage.sync.get("esteiraConfig")).esteiraConfig || {}).entrada || "pdf";
   opcoes = { ...opcoes, ...((await chrome.storage.sync.get("opcoesLote")).opcoesLote || {}) };
   if (opcoes.modo === "mesa") opcoes.modo = "analise";      // a Mesa de Audiência fica só na tela da Pauta de audiências
   $("conteudo").addEventListener("change", (e) => {
     const t = e.target, dado = t.dataset || {};
-    if (dado.entrada !== undefined) { entradaStudio = t.value; chrome.storage.sync.get("esteiraConfig").then(({ esteiraConfig = {} }) => chrome.storage.sync.set({ esteiraConfig: { ...esteiraConfig, entrada: t.value } })); return; }
     if (dado.serv !== undefined) { automacao[dado.serv] = { ...automacao[dado.serv], ativa: t.checked }; salvarAuto(); }
     else if (dado.promptagaia !== undefined) { automacao[dado.promptagaia] = { ...automacao[dado.promptagaia], promptAgaia: t.value.trim() }; salvarAuto(); desenhar(); return; }
     else if (dado.promptia !== undefined) { automacao[dado.promptia] = { ...automacao[dado.promptia], prompt: t.value.trim() }; salvarAuto(); return; }

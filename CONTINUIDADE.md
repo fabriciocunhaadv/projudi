@@ -712,6 +712,10 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Para estender às outras telas (esteira, popup, lote, modelos…): incluir `<link href="tema-holo.css">` e `<script src="tema-holo.js">` DEPOIS de `tema.css` e conferir cores fixas no JS/HTML da página (`grep '#[0-9a-f]\{6\}'`), uma tela por vez, com foto e teste.
 - Testes: `tests/e2e_plus_holo.py` (SHOTS=<pasta> salva imagens); `e2e_painel_plus`, `e2e_painel_ocultar`, `e2e_painel_aviso_agaia` seguem passando.
 
+## 5.9.22 — Os autos vão SEMPRE como texto: opção "PDF (arquivo completo)" retirada (10/12/2026) — AGUARDANDO "pode publicar"
+- Os usuários escolhiam "PDF (arquivo completo)" por engano. Retirada a escolha em `iniciar.js` (Inicie aqui/Painel Plus), `painel.js`, `esteira.html`/`esteira.js`; a esteira manda TEXTO extraído do PDF com OCR em Análise principal, Lupa (com minuta do assessor) e Turbo (já era). Descrição do Turbo corrigida ("envia o texto…"). O PDF com OCR continua salvo no computador (dossiê/autos ao lado). IA externa e Agaia com PDF seguem como são (precisam do arquivo).
+- Testes: `tests/entrada_somente_texto.test.js` (novo); `e2e_lote_studio.py` (Studio simulado ganhou o campo "Texto / Casos"; confere o texto recebido).
+
 ## 5.9.21 — Falha do download dos autos chega ao Studio (09/12/2026) — AGUARDANDO "pode publicar" (Studio e extensão juntos)
 - `lote.js`: quando o processo dá erro antes do OCR (Projudi sem resposta, janela Gerar PDF não abriu…), grava `lote_fim_<id>:<i>` com `ok:false` e o motivo (antes só a aba do lote mostrava o erro). `background.js` (`dossie-estado`): sem andamento há 6 min e sem resultado = "a leitura parou de responder". Antes o Studio ficava em "preparando os autos" por até 40 min.
 - Teste: `tests/e2e_dossie.py` (cenário 6). Studio: `AutosAoLado.tsx` mostra o erro, "Tentar baixar de novo"; "Extension context invalidated" vira mensagem clara + botão "Recarregar o Studio (F5)"; `teste_autos_ao_lado.py` (C2/C3).
