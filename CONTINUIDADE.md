@@ -712,6 +712,11 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Para estender às outras telas (esteira, popup, lote, modelos…): incluir `<link href="tema-holo.css">` e `<script src="tema-holo.js">` DEPOIS de `tema.css` e conferir cores fixas no JS/HTML da página (`grep '#[0-9a-f]\{6\}'`), uma tela por vez, com foto e teste.
 - Testes: `tests/e2e_plus_holo.py` (SHOTS=<pasta> salva imagens); `e2e_painel_plus`, `e2e_painel_ocultar`, `e2e_painel_aviso_agaia` seguem passando.
 
+## 5.9.24 — Agaia: a extensão passa a dizer a VERDADE quando o Agaia falha (11/12/2026) — AGUARDANDO "pode publicar"
+- Defeito: com o Gemini sobrecarregado, o Agaia mostrava a janela "Notificação" (erro) e a tela "Executando · Fila: execucao_imediata…" dentro do resultado. A extensão tratava essa tela (mais de 150 caracteres) como a minuta e a esteira marcava "concluído (Agaia): minuta feita e entregue ao Studio", mas no Histórico não havia minuta (ou havia uma "minuta" só com a tela de fila, sem partes e sem número).
+- Correção (`agaia-exec.js`): `telaDeFila` não é resultado (e conta como "executando"); `FALHA_AGAIA` reconhece o aviso de falha do Agaia (janela ou alerta) e devolve erro com o texto dele (`transitorio: true`), fechando a janela; conferência final antes de entregar. O código do Agaia não era alterado desde 27/11: o Agaia mudou do lado dele.
+- Testes: `tests/e2e_agaia_esteira.py` (cenários "gemini" e "fila"; sem a correção, o teste reproduz o "ok" falso).
+
 ## 5.9.22 — Os autos vão SEMPRE como texto: opção "PDF (arquivo completo)" retirada (10/12/2026) — AGUARDANDO "pode publicar"
 - Os usuários escolhiam "PDF (arquivo completo)" por engano. Retirada a escolha em `iniciar.js` (Inicie aqui/Painel Plus), `painel.js`, `esteira.html`/`esteira.js`; a esteira manda TEXTO extraído do PDF com OCR em Análise principal, Lupa (com minuta do assessor) e Turbo (já era). Descrição do Turbo corrigida ("envia o texto…"). O PDF com OCR continua salvo no computador (dossiê/autos ao lado). IA externa e Agaia com PDF seguem como são (precisam do arquivo).
 - Testes: `tests/entrada_somente_texto.test.js` (novo); `e2e_lote_studio.py` (Studio simulado ganhou o campo "Texto / Casos"; confere o texto recebido).

@@ -20,8 +20,14 @@
   const resultado = () => document.getElementById("resultado_conteudo");
   const SEM_RESULTADO = /Aguardando Execu[cç][aã]o|Preencha os dados e execute/i;
   const textoResultado = () => texto(resultado());
-  const temResultado = () => { const t = textoResultado(); return t.length > 150 && !SEM_RESULTADO.test(t.slice(0, 200)); };
-  const executando = () => [...document.querySelectorAll("div,p,h4,h5,span")].some((e) => /Em execu[cç][aã]o pela AGAIA/i.test(e.textContent || "") && e.children.length === 0 && visivel(e));
+  // O Agaia mostra, DENTRO da área de resultado, a tela de fila ("Executando · Sua solicitação está sendo processada · Fila: execucao_imediata | wait_ms … | run_ms …"): NÃO é a minuta.
+  // Antes ela passava de 150 caracteres e era entregue ao Studio como se fosse o resultado, e a esteira dizia "concluído" mesmo com o Agaia em erro.
+  const EM_FILA = /Sua solicita[cç][aã]o est[aá] sendo processada|resultado aparecer[aá] automaticamente|Fila:\s*execu[cç][aã]o|\bwait_ms\b|\brun_ms\b/i;
+  const telaDeFila = (t) => EM_FILA.test(String(t || "")) || /^\s*Executando\b/i.test(String(t || "").slice(0, 40));
+  // Avisos de FALHA do próprio Agaia (ex.: "O Gemini … está recebendo muitas solicitações … não conseguiu responder … Aguarde alguns minutos e envie novamente"): a extensão repete o que o Agaia disse.
+  const FALHA_AGAIA = /Gemini[^.]{0,120}(muitas solicita|n[aã]o conseguiu responder|indispon)|Aguarde alguns minutos e envie novamente|(sobrecarreg|alta demanda)[^.]{0,80}(IA|Gemini|AGAIA)|n[aã]o foi poss[ií]vel (executar|processar|gerar)|erro ao (executar|processar|gerar)/i;
+  const temResultado = () => { const t = textoResultado(); return t.length > 150 && !SEM_RESULTADO.test(t.slice(0, 200)) && !telaDeFila(t); };
+  const executando = () => telaDeFila(textoResultado()) || [...document.querySelectorAll("div,p,h4,h5,span")].some((e) => /Em execu[cç][aã]o pela AGAIA/i.test(e.textContent || "") && e.children.length === 0 && visivel(e));
   const naTelaDeLogin = () => /\/login\b/i.test(location.pathname) || !!document.querySelector("input[type=password]");
 
   // mensagens do Agaia (avisos, erros, janelas); as instruções fixas da tela não contam
@@ -189,6 +195,13 @@
           } else if (ok && sigiloTolerado) { prog("fechando aviso do Agaia"); ok.click(); avisoFechado = true; await dorme(800); }      // aviso informativo (“OK”): clica e segue até o fim da execução
           else if (!ok) { ultimoAviso = t.slice(0, 500); }
         }
+        {      // o Agaia avisou que FALHOU (janela "Notificação" ou alerta na tela): conta como erro, com o texto dele; nunca como "minuta pronta"
+          const avisoFalha = [modal ? texto(modal) : "", ...mensagens()].find((t) => FALHA_AGAIA.test(t));
+          if (avisoFalha && !temResultado()) {
+            if (modal) { try { fecharModal(modal); } catch (e) { /* o aviso fecha sozinho na próxima execução */ } }
+            return falha("O Agaia não entregou a minuta: " + String(avisoFalha).replace(/\s+/g, " ").trim().slice(0, 300), { transitorio: true });
+          }
+        }
         if (executando()) { rodou = true; semSinal = 0; prog("o Agaia está processando"); continue; }
         if (temResultado()) {
           // a jurisprudência pode continuar sendo anexada: espera o texto parar de crescer
@@ -197,6 +210,7 @@
           const buscando = status && visivel(status) && /Buscando jurisprud/i.test(texto(status));
           if (tam === ultimoTam) estavel++; else { estavel = 0; ultimoTam = tam; }
           if (estavel >= (buscando ? 30 : 6)) {
+            if (telaDeFila(resultado().innerText)) continue;      // última conferência: nunca entrega a tela de fila como se fosse a minuta
             return { ok: true, minutaHtml: resultado().innerHTML, minutaTexto: resultado().innerText.trim(), aproximado: pr.aproximado, prompt: pr.escolhido, movimentos: marcados || 0 };
           }
           continue;

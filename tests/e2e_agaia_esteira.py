@@ -51,8 +51,10 @@ function executar() {
   modal('O conteúdo do prompt menciona jurisprudência/ementa, mas não há vínculo em JurisAGAIA. Deseja continuar a execução mesmo sem JurisAGAIA?', '<button id="nao">Não, quero ajustar</button><button id="sim" onclick="confirmou()">Sim, continuar</button>' + (CENARIO === 'teimoso' ? '<button class="btn-close" aria-label="Close" onclick="fechar()">×</button>' : ''));
 }
 function confirmou() {
-  if (CENARIO !== 'teimoso') fechar(); document.getElementById('em-exec').style.display = 'block';
-  setTimeout(() => { document.getElementById('em-exec').style.display = 'none'; document.getElementById('resultado_conteudo').innerHTML = %(minuta)s; document.getElementById('form_execucao_lock_overlay').classList.add('is-active'); document.getElementById('jurisprudencia_execucao_status').style.display = 'block'; setTimeout(() => document.getElementById('jurisprudencia_execucao_status').style.display = 'none', 1500); }, 2500);
+  if (CENARIO !== 'teimoso') fechar();
+  if (CENARIO === 'gemini') { document.getElementById('resultado_conteudo').innerHTML = '<div><h4>Executando</h4><p>Sua solicitacao esta sendo processada. O resultado aparecera automaticamente ao concluir.</p><p>Fila: execucao_imediata | wait_ms: 369 | run_ms: 135 | worker: -</p></div>'; setTimeout(() => modal('<b>Notificação</b> O Gemini, a inteligencia artificial do Google que a AGAIA usa, esta recebendo muitas solicitacoes neste momento e nao conseguiu responder. O problema nao e da AGAIA nem do seu processo. Aguarde alguns minutos e envie novamente.', '<button onclick="fechar()">OK</button>'), 1500); return; }
+  if (CENARIO === 'fila') { document.getElementById('resultado_conteudo').innerHTML = '<div><h4>Executando</h4><p>Sua solicitacao esta sendo processada. O resultado aparecera automaticamente ao concluir.</p><p>Fila: execucao_imediata | wait_ms: 1579 | run_ms: 27108 | worker: -</p></div>'; } else document.getElementById('em-exec').style.display = 'block';
+  setTimeout(() => { document.getElementById('em-exec').style.display = 'none'; document.getElementById('resultado_conteudo').innerHTML = %(minuta)s; document.getElementById('form_execucao_lock_overlay').classList.add('is-active'); document.getElementById('jurisprudencia_execucao_status').style.display = 'block'; setTimeout(() => document.getElementById('jurisprudencia_execucao_status').style.display = 'none', 1500); }, CENARIO === 'fila' ? 11000 : 2500);
 }
 </script></body></html>"""
 LOGIN = '<html><body><form><input type="password" name="senha"></form></body></html>'
@@ -119,6 +121,14 @@ def main():
         estado["cenarios"]["5285466.76.2025"] = "teimoso"
         r7 = ver.evaluate("async () => { const ag = await import('./agaia-cliente.js'); return await ag.executarNoAgaia({ processo: '5285466-76.2025.8.09.0166', prompt: 'Outros Área Judicial - Fabrício Juizado Especial Civel' }, { limiteMs: 60000 }); }")
         print("teimoso:", {k: (v if k != "minutaHtml" else len(v or "")) for k, v in r7.items()}); assert r7["ok"] and "DECISÃO INTERLOCUTÓRIA" in r7["minutaTexto"], r7
+        # O Agaia FALHOU (Gemini sobrecarregado: janela "Notificação" + tela de fila): a extensão relata o ERRO com o texto do Agaia, nunca "minuta pronta"
+        estado["cenarios"]["5285468.78.2025"] = "gemini"
+        r10 = ver.evaluate("async () => { const ag = await import('./agaia-cliente.js'); const r = await ag.executarNoAgaia({ processo: '5285468-78.2025.8.09.0166', prompt: 'Outros Área Judicial - Fabrício Juizado Especial Cível' }, { limiteMs: 60000 }); return { ...r, minutaHtml: (r.minutaHtml || '').length }; }")
+        print("gemini:", r10); assert not r10["ok"] and r10.get("transitorio") and "Gemini" in r10["erro"] and "Aguarde alguns minutos" in r10["erro"] and not r10.get("minutaTexto"), r10
+        # tela de FILA do Agaia dentro do resultado não é a minuta: a extensão espera a minuta de verdade
+        estado["cenarios"]["5285467.77.2025"] = "fila"
+        r9 = ver.evaluate("async () => { const ag = await import('./agaia-cliente.js'); const r = await ag.executarNoAgaia({ processo: '5285467-77.2025.8.09.0166', prompt: 'Outros Área Judicial - Fabrício Juizado Especial Cível' }, { limiteMs: 90000 }); return { ...r, minutaHtml: (r.minutaHtml || '').length }; }")
+        assert r9["ok"] and "DECISÃO INTERLOCUTÓRIA" in r9["minutaTexto"] and "Sua solicitacao" not in r9["minutaTexto"] and "wait_ms" not in r9["minutaTexto"], r9
         # sessão expirada
         estado["cenarios"]["5285463.73.2025"] = "login"
         r4 = ver.evaluate("async () => { const ag = await import('./agaia-cliente.js'); return await ag.executarNoAgaia({ processo: '5285463-73.2025.8.09.0166', prompt: 'x' }, { limiteMs: 60000 }); }")
