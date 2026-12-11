@@ -1,7 +1,8 @@
 // MONITOR DE CONCLUSOS (background): a cada 10 minutos lê a tela inicial do Projudi e, se houver conclusos novos (Não analisadas e/ou Pré-analisadas)
 // NA SERVENTIA QUE ESTIVER ABERTA no Projudi, avisa no Chrome e manda ao Studio (que avisa o celular, mesmo com o Studio fechado).
 // Regras de segurança (para não atrapalhar o trabalho no Projudi):
-//  - só roda se a pessoa LIGAR o monitor no Studio (padrão: desligado);
+//  - vem LIGADO por padrão para todos (desde a 5.9.27), mas SEM nenhuma serventia escolhida: enquanto a pessoa não marcar as serventias no Studio, o monitor não lê nada no Projudi
+//    nem avisa nada (o Studio mostra um balãozinho pedindo a escolha). Quem desligar à mão continua desligado;
 //  - NUNCA troca de serventia: lê só a que a sessão já está usando (a tela inicial diz qual é). Se a pessoa troca de serventia, o monitor passa a olhar a nova
 //    e LEMBRA do que já tinha visto nas outras (memória por serventia);
 //  - só lê telas de consulta (inicial e listas de Conclusões); não clica em nada, não abre processo, não grava nada no Projudi;
@@ -10,10 +11,22 @@
 // O horário que aparece no aviso é o de CHEGADA da própria lista do Projudi (Data Início), não o de quando o monitor viu.
 const MON = { ALARME: "monitor-conclusos", MINUTOS: 10, STUDIO: "https://judicial-mysql.assessor.net.br", MAX_FILA: 40 };
 var monitorRodando = false;      // (var: o "Verificar agora" do background.js também consulta)
-const monCfg = async () => ({ ligado: false, modos: { na: true, pre: true }, desligadas: [], escolhidas: null, chave: "", ...((await chrome.storage.local.get("mon_cfg")).mon_cfg || {}) });
+const monCfg = async () => ({ ligado: true, modos: { na: true, pre: true }, desligadas: [], escolhidas: [], chave: "", ...((await chrome.storage.local.get("mon_cfg")).mon_cfg || {}) });
 const monSalvarCfg = (cfg) => chrome.storage.local.set({ mon_cfg: cfg });
 
+/** Uma vez só (por instalação/atualização): liga o monitor para todos. Quem já usava o modo antigo (serventia aberta) continua assim; os demais ficam com "nenhuma serventia escolhida" (não recebe nada até escolher).
+ *  Depois disso, desligar à mão é respeitado: a migração não roda de novo. */
+async function monMigrarPadrao() {
+  const { mon_auto_v1: feito } = await chrome.storage.local.get("mon_auto_v1"); if (feito) return;
+  const { mon_cfg: antigo } = await chrome.storage.local.get("mon_cfg");
+  const cfg = await monCfg(), eraLigadoAntigo = !!antigo?.ligado && !Array.isArray(antigo?.escolhidas);
+  cfg.ligado = true;
+  if (!eraLigadoAntigo && !Array.isArray(antigo?.escolhidas)) cfg.escolhidas = [];
+  await monSalvarCfg(cfg); await chrome.storage.local.set({ mon_auto_v1: Date.now() });
+}
+
 async function monGarantirAlarme() {
+  await monMigrarPadrao().catch(() => {});
   const cfg = await monCfg();
   const a = await chrome.alarms.get(MON.ALARME);
   if (!cfg.ligado) { if (a) await chrome.alarms.clear(MON.ALARME); return; }
@@ -107,6 +120,7 @@ const monOculta = (oc, i) => oc.servs.includes(i.serventia) || oc.cargos.include
 async function monCiclo(origem = "alarme") {
   const cfg = await monCfg();
   if (!cfg.ligado) return { estado: "desligado" };
+  if (Array.isArray(cfg.escolhidas) && !cfg.escolhidas.length) { const r0 = { estado: "sem-escolha", ts: Date.now(), origem, serventia: "", na: 0, pre: 0, novos: 0, base: false, erro: "" }; await chrome.storage.local.set({ mon_estado: r0 }); return r0; }      // nada escolhido: não consulta o Projudi nem avisa
   if (monitorRodando || rodando) return { estado: "ocupado" };
   const { lote_sessao_ts: lote } = await chrome.storage.local.get("lote_sessao_ts");
   if (lote && Date.now() - lote < 120000) return { estado: "ocupado" };      // um lote de PDFs troca de serventia na sessão: os números sairiam misturados

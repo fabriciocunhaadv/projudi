@@ -60,7 +60,7 @@ def main():
         msg({"acao": "monitor-config", "ligado": True, "chave": CH})
         r = msg({"acao": "monitor-lista"}); v(r["ok"] and r["logado"] and r["n"] == 2, f"monitor-lista lê as serventias da pessoa sem trocar de serventia ({r})")
         v(not any("PaginaAtual=7&a1" in c for c in chamadas), "ler a lista não troca de serventia")
-        e = msg({"acao": "monitor-estado"}); v([s["chave"] for s in e["serventias"]] == [KB, KA] and e["escolhidas"] is None, f"estado traz TODAS as serventias, nenhuma escolhida ({[s['chave'] for s in e['serventias']]})")
+        e = msg({"acao": "monitor-estado"}); v([s["chave"] for s in e["serventias"]] == [KB, KA] and e["escolhidas"] == [], f"estado traz TODAS as serventias, nenhuma escolhida ({[s['chave'] for s in e['serventias']]})")
 
         # só a B escolhida, com a sessão aberta na A
         msg({"acao": "monitor-config", "escolhidas": [KB]}); chamadas.clear(); envios.clear()

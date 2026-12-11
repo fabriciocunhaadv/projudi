@@ -75,9 +75,11 @@ def main():
         notif = lambda: sw.evaluate("globalThis.__notif")
         ciclo = lambda: sw.evaluate("monCiclo('manual')")
 
-        # 1) desligado por padrão: não lê nada do Projudi
-        time.sleep(1.5); v(not any("PaginaAtual" in c for c in chamadas) and not envios, "desligado por padrão: nenhuma leitura, nenhum envio")
-        e = msg({"acao": "monitor-estado"}); v(e["ok"] and e["ligado"] is False and e["versao"] == json.load(open(RAIZ / "manifest.json"))["version"] and e["temChave"] is False and e["proximo"] == 0, "estado inicial: desligado, sem chave, sem alarme")
+        # 1) ligado por padrão (5.9.27), mas SEM serventia escolhida: não lê nada do Projudi e não envia nada
+        time.sleep(1.5); v(not any("PaginaAtual" in c for c in chamadas) and not envios, "ligado por padrão sem serventia escolhida: nenhuma leitura, nenhum envio")
+        e = msg({"acao": "monitor-estado"}); v(e["ok"] and e["ligado"] is True and e["escolhidas"] == [] and e["temChave"] is False, "estado inicial: ligado, nenhuma serventia escolhida, sem chave")
+        v(ciclo()["estado"] == "sem-escolha" and not chamadas, "ciclo sem serventia escolhida não toca no Projudi")
+        sw.evaluate("async () => { const c = (await chrome.storage.local.get('mon_cfg')).mon_cfg; await chrome.storage.local.set({ mon_cfg: { ...c, ligado: false, escolhidas: null } }); }")      # daqui em diante: modo antigo (serventia aberta), como antes
         v(ciclo()["estado"] == "desligado" and not chamadas, "ciclo com o monitor desligado não faz nada")
 
         # 2) ligar pelo Studio (mensagem monitor-config): cria o alarme de 10 min

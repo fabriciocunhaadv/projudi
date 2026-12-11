@@ -761,3 +761,8 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Causa do caso do usuário: `filaPausada` (comando "Pausar a fila" do celular, 04/12 17:23) ficou gravada por uma semana; a Esteira mostrava "na fila" sem erro e nunca começava. Agora NADA pausa a fila: `passo()` não olha mais `filaPausada`, a Esteira apaga uma pausa antiga ao assumir a fila, o comando "pausar" é recusado ("O celular não pausa a fila."), `retomar` segue limpando pausa antiga. O Studio (Minha fila) só oferece "Repetir os que deram erro".
 - Botão "Enviar ao Studio agora" em cada processo "na fila" (zera esperas, dá prioridade e dispara `passo`; o PDF já guardado é reaproveitado, sem baixar/OCR de novo). A linha de status (`#status`) explica por que a fila não anda (aguardando o anterior, cota da IA com contagem, enviando…).
 - Testes: `tests/e2e_esteira_sem_pausa.py` (novo), `e2e_fila_comandos.py` (ajustado), regressão esteira_resumo/dono/reenfileirar/recuperar e agaia_esteira ok.
+
+## 5.9.27 — Monitor de conclusos ligado por padrão para todos (11/12/2026)
+- `monCfg` padrão: `ligado: true`, `escolhidas: []`. Migração única `monMigrarPadrao` (flag `mon_auto_v1`) em `monGarantirAlarme`: liga para todos; usuário antigo ligado no modo antigo (escolhidas nulo) não muda; desligar à mão depois é respeitado. Com `escolhidas` vazio, `monCiclo` devolve `sem-escolha` sem consultar o Projudi nem enviar nada.
+- O Studio (mesma publicação) cria a chave sozinho e mostra o balãozinho "Escolher" no menu até a pessoa marcar as serventias.
+- Testes: `tests/e2e_monitor_padrao.py` (novo); ajustados `e2e_monitor_conclusos.py` e `e2e_monitor_escolhidas.py`; `e2e_monitor.py` ok.
