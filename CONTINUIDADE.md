@@ -756,3 +756,8 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Arquivos: `desempenho.js` (novo, `montarDetalhe` / `dadosDoComputador`), `ocr-motor.js` (`fazerOcr` devolve `tempos`), `ocr.js` (tempos de download/salvar/dossiê + `info` no `lote_fim`), `lote.js` (marcadores `TM`; `reportarSaude` dentro de try/catch).
 - Chega ao painel do Super Admin (Studio → Saúde → "Desempenho dos lotes"; CSV e "Copiar resumo") pela ponte de saúde normal, depois que o usuário atualiza a extensão.
 - Testes: `node tests/desempenho.test.mjs`; `tests/e2e_lote_travado.py` agora confere os 2 eventos `desempenho`. Regressão ok: `e2e_lote_studio`, `e2e_dossie`, `e2e_baixar`, `e2e_lote_travado`.
+
+## 5.9.26 — Esteira sem pausa do celular + "Enviar ao Studio agora" + motivo da espera (11/12/2026) — AGUARDANDO "pode publicar"
+- Causa do caso do usuário: `filaPausada` (comando "Pausar a fila" do celular, 04/12 17:23) ficou gravada por uma semana; a Esteira mostrava "na fila" sem erro e nunca começava. Agora NADA pausa a fila: `passo()` não olha mais `filaPausada`, a Esteira apaga uma pausa antiga ao assumir a fila, o comando "pausar" é recusado ("O celular não pausa a fila."), `retomar` segue limpando pausa antiga. O Studio (Minha fila) só oferece "Repetir os que deram erro".
+- Botão "Enviar ao Studio agora" em cada processo "na fila" (zera esperas, dá prioridade e dispara `passo`; o PDF já guardado é reaproveitado, sem baixar/OCR de novo). A linha de status (`#status`) explica por que a fila não anda (aguardando o anterior, cota da IA com contagem, enviando…).
+- Testes: `tests/e2e_esteira_sem_pausa.py` (novo), `e2e_fila_comandos.py` (ajustado), regressão esteira_resumo/dono/reenfileirar/recuperar e agaia_esteira ok.

@@ -281,8 +281,7 @@ async function passo() {
     const { esteiraConfig = {} } = await chrome.storage.sync.get("esteiraConfig");
     const bloqueiam = ["analisando", "recebida", "pausado"];      // só bloqueia enquanto o Studio trabalha (ou o usuário precisa escolher); conferência/Projudi não seguram a fila
     if (lista.some((i) => bloqueiam.includes(i.estado))) return;
-    if ((await chrome.storage.local.get("filaPausada")).filaPausada) return;      // pausada pelo celular: não começa processo novo (o que já estava rodando termina)
-    const prox = lista.find((i) => i.estado === "aguardando");
+    const prox = lista.filter((i) => i.estado === "aguardando").sort((a, b) => (b.prioridade || 0) - (a.prioridade || 0))[0];      // quem o usuário mandou "Enviar ao Studio agora" vai primeiro
     if (prox && prox.modo === "turbo" && Date.now() < pausaTurboAte) return;      // janela de 1 minuto da cota gratuita entre dois Turbo
     if (prox) await analisar(prox);
   } finally { ocupado = false; desenhar(); }
@@ -302,7 +301,7 @@ async function publicarResumo(forcar) {
   if (!dono || (!forcar && Date.now() - ultimoResumo < 5000)) return;
   ultimoResumo = Date.now();
   try {
-    const lista = await todos(), conta = (...est) => lista.filter((i) => est.includes(i.estado)).length, pausadaManual = !!(await chrome.storage.local.get("filaPausada")).filaPausada;
+    const lista = await todos(), conta = (...est) => lista.filter((i) => est.includes(i.estado)).length, pausadaManual = false;
     const ativo = lista.find((i) => ["analisando", "gigante"].includes(i.estado)) || lista.find((i) => i.estado === "aguardando") || lista[lista.length - 1];
     const erro = [...lista].reverse().find((i) => i.estado === "erro");
     const login = lista.find((i) => i.estado === "aguardando" && /pediu login|verifica[çc][ãa]o humana|captcha/i.test(i.aviso || ""));
@@ -326,7 +325,7 @@ async function processarComandos() {
     const res = [];
     for (const c of novos) {
       let ok = true, mensagem = "";
-      if (c.tipo === "pausar") { await chrome.storage.local.set({ filaPausada: { ts: Date.now(), por: "celular" } }); mensagem = "Fila pausada. O processo em andamento termina; nenhum novo começa."; }
+      if (c.tipo === "pausar") { ok = false; mensagem = "O celular não pausa a fila."; }
       else if (c.tipo === "retomar") { await chrome.storage.local.remove("filaPausada"); mensagem = "Fila retomada."; setTimeout(passo, 500); }
       else if (c.tipo === "repetir_erros") {
         const erros = (await todos()).filter((i) => i.estado === "erro");
@@ -343,6 +342,16 @@ setInterval(processarComandos, 4000); try { chrome.storage.onChanged.addListener
 
 
 let redesenharDepois = false;
+/** Diz, em português simples, por que a fila ainda não começou o próximo processo (vazio quando está andando normalmente). */
+function motivoParado(lista) {
+  const espera = lista.filter((i) => i.estado === "aguardando");
+  if (!espera.length) return "";
+  if (lista.some((i) => ["analisando", "recebida", "pausado"].includes(i.estado))) return "Aguardando o processo anterior terminar no Studio (um por vez).";
+  if (Date.now() < pausaAte) return `A fila espera ${Math.ceil((pausaAte - Date.now()) / 1000)} s (cota da IA). Use “Enviar ao Studio agora” para não esperar.`;
+  if (ocupado) return "Enviando ao Studio…";
+  return "Na fila: o próximo começa em instantes. Se não começar, clique em “Enviar ao Studio agora”.";
+}
+
 async function desenhar(forcar = false) {
   // enquanto a pessoa escolhe numa lista (prompt), não redesenha a tabela: refazer o HTML fechava a lista sozinha; redesenha assim que ela sair do campo
   const ativo = document.activeElement;
@@ -351,7 +360,7 @@ async function desenhar(forcar = false) {
   const lista = await todos();
   $("linhas").innerHTML = lista.length ? lista.map((it, n) => {
     const b = [];
-    if (it.estado === "aguardando") b.push(`<button data-a="pular" data-id="${it.id}">Pular</button>`);
+    if (it.estado === "aguardando") b.push(`<button data-a="pular" data-id="${it.id}">Pular</button>`, `<button data-a="enviar-agora" data-id="${it.id}" title="Manda este processo ao Studio agora, sem baixar nem fazer OCR de novo (o PDF já está guardado)" style="background:#0f766e;color:#fff;font-weight:700;border:2px solid #115e59;border-radius:8px;cursor:pointer">Enviar ao Studio agora</button>`);
     if (["aguardando", "pausado", "erro", "analisando"].includes(it.estado)) b.push(`<button data-a="usar" data-id="${it.id}" title="A extensão procura o número do processo no Histórico Local do Studio, carrega a minuta e a leva ao Google Docs, sem analisar de novo">Usar a minuta do Studio (busca no Histórico)</button>`);
     if (it.estado === "erro" && it.modo === "ia" && SITES_IA[it.iaId]) b.push(`<button data-a="capturar-ia" data-id="${it.id}" ${it.capturando ? "disabled" : ""} style="background:#1d4ed8;color:#fff;font-weight:700;padding:6px 10px;border:2px solid #1e3a8a;border-radius:8px;cursor:pointer" title="A minuta pode estar pronta (ou ainda sendo escrita) na conversa aberta. A extensão olha essa conversa, espera a IA terminar e traz a minuta para o Studio, sem enviar nada de novo">${it.capturando ? "Procurando a minuta…" : "🔎 Buscar a minuta na aba do " + esc(SITES_IA[it.iaId].nome)}</button>`);
     if (it.sigiloso && it.estado === "erro") b.push(`<button data-a="sigilo-studio" data-id="${it.id}" style="background:#b45309;color:#fff;font-weight:700;padding:6px 10px;border:2px solid #78350f;border-radius:8px;cursor:pointer" title="O Agaia não roda processo em segredo de justiça. A extensão procura este processo na unidade, baixa o PDF, faz o OCR e extrai o texto, e a análise roda no Studio.">🔒 Segredo de justiça — Rodar no Studio</button>`);
@@ -378,7 +387,7 @@ async function desenhar(forcar = false) {
   try { const k = document.getElementById("kpisEsteira"); if (k && globalThis.KpisEsteira) k.innerHTML = globalThis.KpisEsteira.html(globalThis.KpisEsteira.contar(lista)); } catch (e) { /* o resumo é só enfeite: nunca atrapalha a esteira */ }
   const conc = lista.filter((x) => x.modo === "mesa" && x.estado === "concluido"), marc = conc.filter((x) => x.pautaSel);
   $("pautaBarra").style.display = conc.length ? "" : "none"; $("pautaN").textContent = marc.length; $("pautaGerar").disabled = !marc.length;
-  $("status").textContent = dono ? "" : "Outra aba da esteira já está em execução; esta mostra apenas o andamento.";
+  $("status").textContent = dono ? motivoParado(lista) : "Outra aba da esteira já está em execução; esta mostra apenas o andamento.";
 }
 
 $("linhas").addEventListener("change", async (ev) => { const pc = ev.target.closest("input[data-pauta]"); if (pc) { await atualizar(pc.dataset.pauta, { pautaSel: pc.checked }); desenhar(); return; } const s = ev.target.closest("select[data-a-sel]"); if (s) await atualizar(s.dataset.aSel, { promptEscolhido: s.value }); const pp = ev.target.closest("select[data-pp]"); if (pp) await atualizar(pp.dataset.pp, { promptAlt: pp.value }); const ia = ev.target.closest("select[data-a-ia]"); if (ia && ia.value) { const v = ia.value, id = ia.dataset.aIa; ia.value = ""; ia.blur(); redesenharDepois = false; await rodarEm(id, v, document.querySelector(`select[data-pp="${id}"]`)?.value || ""); } });
@@ -410,6 +419,7 @@ $("linhas").addEventListener("click", async (ev) => {
     if (!r.ok) { await atualizar(id, { capturando: false, erro: `${nomeIa}: ` + r.erro, aviso: "Nada foi enviado de novo. Quando a minuta estiver pronta na aba do " + nomeIa + ", clique outra vez em “Buscar a minuta”." }); return; }
     await concluirMinutaDaIa(it, nomeIa, r); return;
   }
+  if (a === "enviar-agora") { pausaAte = 0; pausaTurboAte = 0; try { await chrome.storage.local.remove("filaPausada"); } catch (e) { /* ok */ } await atualizar(id, { prioridade: Date.now(), tentativas: 0, erro: "", aviso: "enviado ao Studio por você" }); setTimeout(passo, 200); desenhar(true); return; }
   if (a === "repetir") await atualizar(id, { estado: "aguardando", erro: "", rodada: 0 });
   if (a === "normal") await atualizar(id, { modo: "analise", estado: "aguardando", erro: "", grande: false, cotaVezes: 0, tentativas: 0, rodada: 0, aviso: "refeito na análise normal" });
   if (a === "sigilo-studio") { await rodarEm(id, "studio", ""); return; }
@@ -588,6 +598,7 @@ setInterval(passo, 3000);
 async function assumir(lock) {
   if (!lock) return;
   dono = true;
+  try { await chrome.storage.local.remove("filaPausada"); } catch (e) { /* nada a limpar */ }      // nada pausa a fila (nem o celular): uma pausa antiga esquecida é desfeita
   for (const it of await todos()) if (it.estado === "analisando" || it.estado === "pausado") await atualizar(it.id, { estado: "aguardando", rodada: 0, erro: "" });     // a aba anterior foi fechada no meio da análise: a fila retoma de onde parou (o processo interrompido volta ao início da fila)
   document.body.dataset.executor = "1";
   const pulsar = () => chrome.storage.local.set({ pulso_esteira: Date.now() }).catch(() => {});

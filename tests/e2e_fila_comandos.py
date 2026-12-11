@@ -1,4 +1,4 @@
-"""Esteira: executa os comandos vindos do celular (pausar, repetir os que deram erro, retomar), sem começar trabalho novo quando pausada, e anota o resultado."""
+"""Esteira: executa os comandos vindos do celular (o celular NÃO pausa; repetir os que deram erro; retomar desfaz pausa antiga) e anota o resultado."""
 import glob, os, shutil, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -20,16 +20,15 @@ with sync_playwright() as p:
         pg.wait_for_timeout(500)
     print("resultados:", [(x["id"][0], x["ok"], x["mensagem"]) for x in r])
     por = {x["id"][0]: x for x in r}
-    assert por["a"]["ok"] and "pausada" in por["a"]["mensagem"].lower(), por
     assert por["b"]["ok"] and "1 processo" in por["b"]["mensagem"], por
     assert not por["v"]["ok"], "comando desconhecido recusado"
     assert "x" not in por, "comando vencido (1 hora) não é executado"
-    st = sw.evaluate("async () => { const o = await chrome.storage.local.get(['filaPausada', 'esteira_e1']); return { pausada: !!o.filaPausada, estado: o.esteira_e1.estado }; }")
-    assert st["pausada"] and st["estado"] == "aguardando", st
-    pg.wait_for_timeout(4500)      # pausada: o processo repetido NÃO começa
-    assert sw.evaluate("async () => (await chrome.storage.local.get('esteira_e1')).esteira_e1.estado") == "aguardando", "pausada não pode iniciar processo"
+    assert not por["a"]["ok"] and "não pausa" in por["a"]["mensagem"], por      # o celular NÃO pausa a fila
+    st = sw.evaluate("async () => { const o = await chrome.storage.local.get(['filaPausada']); return { pausada: !!o.filaPausada }; }")
+    assert not st["pausada"], st
     resumo = sw.evaluate("async () => (await chrome.storage.local.get('filaResumo')).filaResumo")
-    assert resumo["pausadaManual"] is True, resumo
+    assert resumo["pausadaManual"] is False, resumo
+    sw.evaluate("async () => { await chrome.storage.local.set({ filaPausada: { ts: 1, por: 'antigo' } }); }")      # pausa antiga esquecida (de versão anterior): o retomar ainda a desfaz
     # retomar (sem trabalho pendente, para não iniciar nada)
     sw.evaluate("""async () => { await chrome.storage.local.set({ esteira_ordem: ['c1'], filaComandos: [{ id: 'r'.repeat(32), tipo: 'retomar', ts: Date.now() }] }); await chrome.storage.local.remove('esteira_e1'); }""")
     for _ in range(40):
