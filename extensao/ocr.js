@@ -148,10 +148,11 @@ async function interceptado(idJob) {
   new MutationObserver(publicar).observe($("status"), { childList: true, characterData: true, subtree: true });
   $("status").textContent = "Pedindo o PDF ao Projudi (pode demorar)…";
   try {
+    const tJ0 = performance.now(), TT = {};      // tempos (ms) para o relatório de desempenho do Super Admin
     const ctl = new AbortController(), corte = setTimeout(() => ctl.abort(), 25 * 60000);      // o Projudi pode levar vários minutos para gerar um processo grande
     const ehGet = job.metodo === "get"; const r = await fetch(job.url, ehGet ? { signal: ctl.signal, method: "GET", credentials: "include", cache: "no-store" } : { signal: ctl.signal, method: "POST", credentials: "include", cache: "no-store", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: job.corpo });
     const bytes = new Uint8Array(await r.arrayBuffer());
-    clearTimeout(corte);
+    clearTimeout(corte); TT.projudi = Math.round(performance.now() - tJ0);      // o Projudi gerando o PDF + o download
     if (!r.ok || !ehPdf(bytes)) throw new Error(`${job.origem === "seeu" ? "o SEEU" : "o Projudi"} não devolveu um PDF (HTTP ${r.status}, ${r.headers.get("content-type") || "sem tipo"}; começo: ${new TextDecoder().decode(bytes.slice(0, 120)).replace(/\s+/g, " ")}). Use o botão Gerar normal da janela: o OCR automático cuida do arquivo baixado.`);
     log(`PDF recebido do Projudi: ${(bytes.length / 1048576).toFixed(1)} MB`);
     const num = (job.nome || "").replace(/[^\w.\-]+/g, "_") || "processo", pasta = job.pasta ? job.pasta.replace(/[<>:"|?*\\]+/g, "_").split("/").map((x) => x.replace(/[\s.]+$/g, "").replace(/^\s+/, "")).filter(Boolean).join("/") + "/" : "";      // cada pasta sem espaço/ponto no fim (o Chrome recusa: “Invalid filename”)
@@ -166,11 +167,14 @@ async function interceptado(idJob) {
       return item.filename;
     };
     $("status").textContent = "Salvando o PDF…";
+    const tS0 = performance.now();
     const arqPdf = await salvar(new Blob([res.bytes], { type: "application/pdf" }), num + (semOcr ? ".pdf" : "-OCR.pdf"));
+    TT.salvar = Math.round(performance.now() - tS0);
     if (!semOcr) void contarUso("ocr_processo");
     // DOSSIÊ: guarda também uma cópia (PDF com OCR) na extensão, para o Studio abrir ao lado da minuta; aditivo e à prova de falha (registrarDossie nunca lança erro). Processo sigiloso sem OCR não é guardado.
+    const tD0 = performance.now();
     if (!semOcr) { $("status").textContent = "Guardando o dossiê…"; let indice = [], textoOcr = "", paginasIdx = []; try { textoOcr = await textoDoPdf(res.bytes, { coletar: paginasIdx, processo: ((job.nome || "").match(/\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/) || [""])[0] }); indice = globalThis.DossieRegras.indiceDoTexto(textoOcr); } catch (e) { /* sem índice: os chips do Studio não saberão a página, o resto funciona */ }
-      await registrarDossie({ processo: job.nome, serventia: job.studio?.serventia || "", pasta: job.pasta || "", arquivo: arqPdf, paginas: res.total, ocr: res.ocr, puladas: (res.puladas || []).length, indice }, res.bytes, textoOcr, paginasIdx); }
+      await registrarDossie({ processo: job.nome, serventia: job.studio?.serventia || "", pasta: job.pasta || "", arquivo: arqPdf, paginas: res.total, ocr: res.ocr, puladas: (res.puladas || []).length, indice }, res.bytes, textoOcr, paginasIdx); TT.dossie = Math.round(performance.now() - tD0); }
     let semAcesso = [];      // páginas “Não será possível mostrar o Arquivo da movimentação … nível de acesso insuficiente” (arquivo sigiloso/restrito): ficam FORA da análise
     if (!semOcr) try { const txtPdf = await textoDoPdf(res.bytes); semAcesso = [...new Set([...txtPdf.matchAll(/Movimenta[cç][aã]o\s*(\d+)\s*:\s*([^\n]{0,70})[\s\S]{0,260}?n[ií]vel de acesso/gi)].map((m) => `Mov. ${m[1]}${m[2] ? " (" + m[2].trim() + ")" : ""}`))]; if (semAcesso.length) log("⚠ " + semAcesso.length + " arquivo(s) sem acesso (nível insuficiente): " + semAcesso.join("; ") + " — não entram na análise"); } catch (e) { /* sem texto */ }
     // Pauta de audiências: com a pauta ativa, extrai do texto os dados da audiência e guarda para a página da pauta
@@ -197,7 +201,7 @@ async function interceptado(idJob) {
       } catch (e) { studio = { ok: false, erro: descreverErro(e) }; log("✖ esteira: " + descreverErro(e)); }
       document.body.dataset.studio = JSON.stringify(studio);
     }
-    if (job.lote) await chrome.storage.local.set({ ["lote_fim_" + job.lote]: { ok: true, semAcesso, pdf: arqPdf, paginas: res.total, ocr: res.ocr, puladas: (res.puladas || []).map((x) => x.pagina), studio } });
+    if (job.lote) await chrome.storage.local.set({ ["lote_fim_" + job.lote]: { ok: true, semAcesso, pdf: arqPdf, paginas: res.total, ocr: res.ocr, puladas: (res.puladas || []).map((x) => x.pagina), studio, tempos: { ...(res.tempos || {}), ...TT }, info: { pag: res.total, ocr: res.ocr, mb: bytes.length / 1048576, esc: +$("escala").value, par: +$("paralelo").value } } });
     await chrome.storage.local.remove(chave);
     document.body.dataset.pronto = "1";
     setTimeout(() => window.close(), 5000);

@@ -1,5 +1,6 @@
 import { chaveProc } from "./proc-chave.js";
-import { instalarSaude } from "./saude-fila.js";
+import { instalarSaude, reportarSaude } from "./saude-fila.js";
+import { montarDetalhe, dadosDoComputador } from "./desempenho.js";
 instalarSaude("lote");
 import { montarPdf, nomePadrao, semBarra, acharServentia, TIPOS, tipoCanonico } from "./modelos-pdf.js";
 import { enviarBase } from "./studio-cliente.js";
@@ -195,6 +196,7 @@ const fecharAbaDoLote = () => { if (abaLoteRef) void soltarAbaProjudi(abaLoteRef
 
 async function processar(item, chave, pasta, etapa = () => {}, opcoes = {}) {
   const passo = (t) => { registro.push(new Date().toLocaleTimeString("pt-BR") + " " + item.processo + " — " + t); etapa(t); };
+  const TM = { t0: Date.now() };      // tempos de cada etapa (ms) para o relatório de desempenho do Super Admin (só medição)
   passo("abrindo o processo");
   const url = new URL(item.url, BASE).href;
   // O Projudi só dá acesso aos arquivos do processo na serventia ESCOLHIDA na sessão (senão: “nível de acesso insuficiente”, PDF incompleto).
@@ -214,8 +216,10 @@ async function processar(item, chave, pasta, etapa = () => {}, opcoes = {}) {
       if (await paginaInvalida(tab.id)) throw new Error("o Projudi recusou o link do processo (“Código inválido”)");
     }
     if (opcoes.studio?.ativo) {      // lista oficial de arquivos de cada movimentação (o Studio confere as citações Mov./Arq. com ela); nunca trava nem derruba a fila
+      TM.abrir = Date.now() - TM.t0; const tArq0 = Date.now();
       passo("lendo a lista de arquivos de cada movimentação");
       const rl = await limite(completarArquivosDoQuadro(tab.id, 35000), 50000, "a lista de arquivos das movimentações demorou").catch((e) => ({ ok: false, erro: e.message }));
+      TM.arquivos = Date.now() - tArq0;
       passo(rl && rl.ok ? `lista de arquivos guardada: ${rl.comLista ?? "?"} de ${rl.comArquivos ?? "?"} movimentações com arquivo (${rl.abertas} aberta(s) agora${rl.falhas ? `, ${rl.falhas} sem resposta` : ""}${rl.parcial ? "; parou no limite de tempo, o resto segue pelos carimbos do PDF" : ""})` : "lista de arquivos das movimentações não lida (a análise segue pelos carimbos do PDF)");
       if (rl && rl.abertas > 20) {      // muitas movimentações abertas deixam a tela pesada e já impediram a janela "Gerar PDF" de abrir: recarrega o processo (a lista já está guardada)
         passo("recarregando o processo para a tela voltar ao normal");
@@ -231,6 +235,8 @@ async function processar(item, chave, pasta, etapa = () => {}, opcoes = {}) {
       // a tela do processo guarda a tabela de movimentações (mov-diag.js); espera um pouco para o quadro estar pronto antes do PDF
       for (let k = 0; k < 12; k++) { const g = await chrome.storage.local.get(null); if (Object.keys(g).some((x) => x.startsWith("movs:") && Date.now() - (g[x]?.em || 0) < 120000)) break; await dorme(1000); }
     }
+    if (TM.abrir === undefined) TM.abrir = Date.now() - TM.t0;
+    const tJan0 = Date.now();
     passo("procurando o botão Gerar PDF");
     await chrome.storage.local.remove(["lote_fim_" + chave, "lote_prog_" + chave, "gerarpdf_pedido"]);
     let minuta = "", motivoMinuta = "";      // Lupa do Magistrado: usa a minuta que o assessor já escreveu na pré-análise
@@ -261,6 +267,7 @@ async function processar(item, chave, pasta, etapa = () => {}, opcoes = {}) {
     passo("janela Gerar PDF entregou o pedido; aguardando o início do OCR");
     const inicio = await esperarFim("lote_prog_" + chave, 150000);      // a página de OCR publica o andamento assim que recebe o pedido
     if (inicio.erro === "tempo esgotado" && !(await chrome.storage.local.get("lote_fim_" + chave))["lote_fim_" + chave]) throw new Error("a extensão não recebeu o pedido da janela Gerar PDF (a janela pode ter fechado antes de enviar)");
+    TM.janela = Date.now() - tJan0; const tAg0 = Date.now();
     passo("aguardando o Projudi gerar o PDF e a extensão fazer o OCR");
     const ouvir = (c, area) => { if (area === "local" && c["lote_prog_" + chave]?.newValue) passo(c["lote_prog_" + chave].newValue.txt); };
     chrome.storage.onChanged.addListener(ouvir);
@@ -288,6 +295,8 @@ async function processar(item, chave, pasta, etapa = () => {}, opcoes = {}) {
       }
     } finally { chrome.storage.onChanged.removeListener(ouvir); }
     if (!fim.ok) throw new Error(fim.erro || "falhou");
+    TM.aguardo = Date.now() - tAg0; TM.total = Date.now() - TM.t0;
+    try { void reportarSaude("desempenho", "info", "Processo preparado", montarDetalhe(TM, fim, dadosDoComputador()), true); } catch (e) { /* só medição: nunca atrapalha a fila */ }
     return fim;
   } finally {
     if (popup) chrome.tabs.remove(popup.id).catch(() => {});

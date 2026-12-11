@@ -140,6 +140,8 @@ export async function fazerOcr(bytes, opcoes, ganchos = {}) {
   const cancelado = ganchos.cancelado || (() => false);
   const pdf = await pdfjs.getDocument({ data: bytes.slice() }).promise;
   const n = pdf.numPages;
+  const T0 = performance.now(), tempos = {};      // tempos de cada etapa (ms), só para o relatório de desempenho do Super Admin; não muda nada no OCR
+  const ms = (t) => Math.round(performance.now() - t);
 
   // 1) quais páginas não têm texto
   const alvo = [];
@@ -150,11 +152,14 @@ export async function fazerOcr(bytes, opcoes, ganchos = {}) {
     page.cleanup();
     status(`Conferindo páginas… ${i}/${n}`);
   }
+  tempos.conferir = ms(T0);
   log(`  ${n - alvo.length} página(s) já têm texto; ${alvo.length} precisam de OCR.`);
-  if (!alvo.length) return { bytes, ocr: 0, total: n, palavras: 0, paginasOcr: [] };
+  if (!alvo.length) return { bytes, ocr: 0, total: n, palavras: 0, paginasOcr: [], tempos };
 
   // 2) OCR das páginas-imagem
+  const tL0 = performance.now();
   const ws = await criarWorkers(Math.min(opcoes.paralelo || 2, alvo.length));
+  tempos.leitores = ms(tL0); tempos.leitoresN = ws.length;
   const resultados = new Map(), puladas = [];
   let proximo = 0, feitas = 0;
   const t0 = performance.now();
@@ -211,11 +216,13 @@ export async function fazerOcr(bytes, opcoes, ganchos = {}) {
   } finally {
     await Promise.all(ws.map((w) => w.terminate().catch(() => {})));
   }
+  tempos.ocr = ms(t0);
   if (cancelado()) throw new Error("cancelado");
 
   // 3) embutir o texto invisível nas páginas originais
   // Devolve o controle sem timer (aba em segundo plano tem timer limitado a 1 por minuto) e avisa o andamento: a fila só dá o processo como travado se esta etapa ficar em silêncio.
   const ceder = () => new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });
+  const tG0 = performance.now();
   status("Gerando o PDF…");
   const doc = await PDFDocument.load(bytes);
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -238,14 +245,17 @@ export async function fazerOcr(bytes, opcoes, ganchos = {}) {
   }
   status("Salvando o PDF final (pode levar alguns minutos)…"); await ceder();
   const saida = await doc.save();
+  tempos.gravar = ms(tG0);
   log(`  ${palavras} palavras reconhecidas em ${resultados.size} página(s)${puladas.length ? `; ${puladas.length} sem OCR (${puladas.map((x) => x.pagina).join(", ")})` : ""}.`);
 
   // 4) conferência: o texto agora é extraível?
+  const tV0 = performance.now();
   status("Conferindo o texto do PDF final…"); await ceder();
   const novo = await pdfjs.getDocument({ data: saida.slice() }).promise;
   let ok = 0;
   for (const i of alvo.slice(0, 5)) { const p = await novo.getPage(i); if ((await textoDaPagina(p)) >= MIN_CHARS) ok++; }
+  tempos.verificar = ms(tV0); tempos.total = ms(T0);
   log(`  Conferência: ${ok}/${Math.min(5, alvo.length)} páginas testadas já têm texto selecionável.`);
   const vazias = [...resultados].filter(([, r]) => !r.palavras.length).map(([i]) => i);      // OCR rodou mas não reconheceu nenhuma palavra nova (foto ruim, página em branco…)
-  return { bytes: saida, ocr: resultados.size, total: n, palavras, paginasOcr: [...resultados.keys()], puladas, vazias };
+  return { bytes: saida, ocr: resultados.size, total: n, palavras, paginasOcr: [...resultados.keys()], puladas, vazias, tempos };
 }

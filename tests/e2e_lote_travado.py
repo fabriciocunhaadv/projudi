@@ -1,5 +1,5 @@
 """Fila de download: dois processos -> abre cada um, pede o PDF completo, OCR, salva número-OCR.pdf."""
-import base64, glob, http.server, os, shutil, subprocess, sys, tempfile, threading, uuid
+import json, base64, glob, http.server, os, shutil, subprocess, sys, tempfile, threading, uuid
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -73,6 +73,12 @@ def main():
         assert "erro" not in pg.inner_text("#status"), pg.inner_text("#status")
         assert "2 de 2 processo(s) baixado(s)" in pg.inner_text("#status"), pg.inner_text("#status")      # o 1º travou, a nova tentativa automática o recuperou; o 2º baixou normalmente
         assert len(CORPOS) == 3, CORPOS
+        fila = sw.evaluate("async () => (await chrome.storage.local.get('saudeFila')).saudeFila || []")
+        des = [e for e in fila if e.get("modulo") == "desempenho"]
+        assert len(des) == 2, [e.get("modulo") for e in fila]                       # um evento de desempenho por processo, sem número de processo nem texto
+        d0 = des[0]["detalhe"]; print("desempenho:", d0)
+        assert d0["t"].get("total", 0) > 0 and d0["t"].get("ocr") is not None and d0.get("pag"), d0
+        assert "5293296" not in json.dumps(des) and des[0]["severidade"] == "info", des
         ctx.close()
 
     print("OK")
