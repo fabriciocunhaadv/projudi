@@ -3,7 +3,7 @@
 (() => {
   if (window.__projudiStudioBase) return;
   window.__projudiStudioBase = true;
-  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; document.documentElement.dataset.assessorExtensaoRecursos = "pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,sentenca-video-web,varredura-pre,varredura-pre-escolha,dossie,dossie-reavaliar,recorte-autos"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
+  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; document.documentElement.dataset.assessorExtensaoRecursos = "pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,comando-remoto,sentenca-video-web,varredura-pre,varredura-pre-escolha,dossie,dossie-reavaliar,recorte-autos"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
   // Perfil de quem está logado no Studio (o app publica em data-assessor-perfil): guardado para a página "Inicie aqui" mostrar a Lupa do Magistrado só para magistrado.
   // Só grava quando o app informa um perfil (não apaga ao sair da conta nem enquanto a página ainda carrega).
   try {
@@ -1107,9 +1107,9 @@
   addEventListener("message", (ev) => {
     const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "monitor" || typeof d.reqId !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "monitor", reqId: d.reqId, ...o }, window.location.origin);
-    const acao = { config: "monitor-config", estado: "monitor-estado", agora: "monitor-agora", lista: "monitor-lista" }[d.fase]; if (!acao) return;
+    const acao = { config: "monitor-config", estado: "monitor-estado", agora: "monitor-agora", lista: "monitor-lista", remotoEstado: "remoto-estado", remotoNome: "remoto-nome", remotoSinal: "remoto-sinal-agora" }[d.fase]; if (!acao) return;
     try {
-      chrome.runtime.sendMessage({ acao, ligado: d.ligado, modos: d.modos, desligadas: d.desligadas, escolhidas: d.escolhidas, chave: d.chave, agora: !!d.agora }, (r) => {
+      chrome.runtime.sendMessage({ acao, ligado: d.ligado, modos: d.modos, desligadas: d.desligadas, escolhidas: d.escolhidas, chave: d.chave, agora: !!d.agora, nome: d.nome }, (r) => {
         if (chrome.runtime.lastError) return resp({ ok: false, erro: String(chrome.runtime.lastError.message || "a extensão não respondeu") });
         resp(r || { ok: false, erro: "a extensão não respondeu" });
       });
