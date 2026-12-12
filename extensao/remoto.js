@@ -1,7 +1,8 @@
-// COMANDO REMOTO PELO CELULAR (segundo plano): este computador tem um código e um NOME; a cada 10 minutos (e quando o Studio abre) dá "sinal" ao servidor com a chave do monitor
-// e recebe, na resposta, os comandos que o celular mandou PARA ELE: "verificar" (lê o Projudi como o painel e devolve a lista com etiquetas) e "rodar" (coloca os processos escolhidos para trabalhar).
-// Sem limite de quantidade e sem prazo. O celular NUNCA lança nada no Projudi. Não consulta de minuto em minuto: o ritmo é o do monitor (10 min).
-const REMOTO = { ALARME: "remoto-sinal", MINUTOS: 10 };
+// COMANDO REMOTO PELO CELULAR (segundo plano): este computador tem um código e um NOME. Os comandos que o celular manda PARA ELE chegam NA HORA pela conexão ao vivo da página do Studio
+// (OuvirComandoRemoto), que os entrega aqui (`remoto-executar`): "verificar" (lê o Projudi como o painel e devolve a lista com etiquetas) e "rodar" (coloca os processos escolhidos para trabalhar).
+// NÃO há consulta de tempos em tempos. Se algo impede o trabalho (Projudi deslogado, IA sem login…), o MOTIVO vai ao celular e aparece aqui no computador (notificação + aviso no Studio).
+// Sem limite de quantidade. O celular NUNCA lança nada no Projudi.
+const REMOTO = { ALARME: "remoto-sinal" };
 var remotoOcupado = false, remotoUltimoSinal = 0;
 const remotoChave = (s) => { const t = String(s || ""), m = t.match(/(\d{1,7})[.\-](\d{1,2})(?!\d)/); return m ? m[1].padStart(7, "0") + m[2].padStart(2, "0") : t.replace(/\D/g, "").slice(0, 9); };
 const remotoHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -27,7 +28,7 @@ async function remotoFilaLocal() {
   return [...out.keys()];
 }
 
-/** Dá sinal ao servidor e executa o que o celular mandou para este computador. */
+/** Apresenta este computador ao servidor (nome, versão, estado do Projudi, fila). Não entrega comandos: eles vêm pela conexão ao vivo. */
 async function remotoSinal(origem = "alarme", extra = {}) {
   const cfg = await monCfg(); if (!cfg.chave) return { ok: false, motivo: "sem chave" };
   if (remotoOcupado) return { ok: false, motivo: "ocupado" };
@@ -37,20 +38,29 @@ async function remotoSinal(origem = "alarme", extra = {}) {
     const r = await remotoPost(cfg, "/sinal", { pc: pc.id, nome: pc.nome, nomeDefinido: !!pc.nomeDefinido, versao: chrome.runtime.getManifest().version, projudi: me?.estado === "deslogado" ? "deslogado" : me?.estado === "ok" ? "ok" : "", fila: await remotoFilaLocal(), ...extra });
     remotoUltimoSinal = Date.now();
     await chrome.storage.local.set({ remoto_pc: { ...pc, nome: r.nome || pc.nome, nomeDefinido: !!(r.nomeDefinido || pc.nomeDefinido) }, remoto_liberado: !!r.liberado, remoto_outras: r.outrasFilas || [], remoto_sinal_ts: Date.now() });
-    for (const c of r.comandos || []) { try { await remotoExecutar(c, r.nome || pc.nome); } catch (e) { await remotoResultado(c.id, "falhou", String(e.message || e)); } }
     return { ok: true, liberado: !!r.liberado };
   } catch (e) { return { ok: false, motivo: String(e.message || e) }; }
   finally { remotoOcupado = false; }
 }
 
-async function remotoGarantirAlarme() {
-  const a = await chrome.alarms.get(REMOTO.ALARME);
-  if (!a || a.periodInMinutes !== REMOTO.MINUTOS) await chrome.alarms.create(REMOTO.ALARME, { delayInMinutes: 1, periodInMinutes: REMOTO.MINUTOS });
+const remotoFeitos = async (id) => { const { remoto_feitos: f = [] } = await chrome.storage.local.get("remoto_feitos"); if (f.includes(id)) return true; await chrome.storage.local.set({ remoto_feitos: [...f, id].slice(-60) }); return false; };
+/** Falha com MOTIVO: vai ao celular (e o servidor avisa o Studio daqui) e aparece como notificação neste computador. */
+async function remotoFalhou(id, motivo) {
+  await remotoResultado(id, "falhou", motivo);
+  try { chrome.notifications.create("remoto-" + id, { type: "basic", iconUrl: "icone.png", title: "O comando do celular não rodou", message: String(motivo).slice(0, 250), priority: 2 }); } catch (e) { /* sem permissão de notificação */ }
+}
+/** O Studio (conexão ao vivo) entrega um comando: confirma na hora e executa em segundo plano; qualquer erro vira falha com motivo. */
+async function remotoReceber(c) {
+  if (!c || !/^[0-9a-f]{32}$/.test(String(c.id))) return { ok: false, erro: "comando inválido" };
+  if (await remotoFeitos(c.id)) return { ok: true, repetido: true };
+  const pc = await remotoPc();
+  remotoExecutar(c, pc.nome).catch((e) => remotoFalhou(c.id, String(e?.message || e)));
+  return { ok: true };
 }
 
 async function remotoExecutar(c, nomePc) {
   if (c.tipo === "verificar") return remotoVerificar(c, nomePc);
-  if (c.tipo === "rodar") return remotoRodar(c);
+  if (c.tipo === "rodar") return remotoRodar(c, nomePc);
   await remotoResultado(c.id, "falhou", "comando desconhecido");
 }
 
@@ -69,9 +79,9 @@ async function remotoVerificar(c, nomePc) {
   const t0 = Date.now(); await verificar(false);      // a MESMA leitura do painel (serventias visíveis, sem as ocultas)
   if (original) { try { const l = await ler("lista", await baixar(LISTA)), volta = (l.itens || []).find((i) => mesmaServentia(original, i.serventia)); if (volta && !mesmaServentia((await ler("conclusoes", await baixar(INICIO))).serventiaTela, original)) await baixar(new URL(volta.href, BASE).href); } catch (e) { /* voltar é um favor */ } }      // devolve a sessão do Projudi à serventia em que estava
   const { estado } = await chrome.storage.local.get("estado");
-  if (!estado || estado.status === "verificando" || (estado.status === "ok" && (estado.quando || 0) < t0 - 2000)) return remotoResultado(c.id, "falhou", "O computador está ocupado lendo o Projudi agora (ou baixando PDFs). Tente de novo em instantes.");
-  if (estado.status === "deslogado") return remotoResultado(c.id, "feito", "Projudi deslogado", { geradoEm: Date.now(), computador: nomePc, projudi: "deslogado", mensagem: "Entre no Projudi neste computador.", serventias: [] });
-  if (estado.status !== "ok") return remotoResultado(c.id, "falhou", String(estado.mensagem || "não consegui ler o Projudi").slice(0, 190));
+  if (!estado || estado.status === "verificando" || (estado.status === "ok" && (estado.quando || 0) < t0 - 2000)) return remotoFalhou(c.id, `“${nomePc}” está ocupado lendo o Projudi agora (ou baixando PDFs). Tente de novo em instantes.`);
+  if (estado.status === "deslogado") return remotoFalhou(c.id, `Projudi deslogado em “${nomePc}”: entre no Projudi nesse computador e tente de novo.`);
+  if (estado.status !== "ok") return remotoFalhou(c.id, String(estado.mensagem || "não consegui ler o Projudi").slice(0, 190));
   const { studio_a_lancar: al } = await chrome.storage.local.get("studio_a_lancar"), aLancar = new Set((al?.numeros || []).map(remotoChave));
   const { remoto_outras: outras = [] } = await chrome.storage.local.get("remoto_outras"), naFila = new Map();
   for (const ch of await remotoFilaLocal()) naFila.set(ch, nomePc);
@@ -85,29 +95,29 @@ async function remotoVerificar(c, nomePc) {
   await remotoResultado(c.id, "feito", `${n} processo(s) em ${serventias.length} serventia(s)`, { geradoEm: Date.now(), computador: nomePc, projudi: "ok", serventias });
 }
 
-/** "Rodar": quem monta a fila/lote é a página remoto.html (módulos da esteira); aqui só abre a página e espera o resultado. */
-async function remotoRodar(c) {
+/** "Rodar": antes de tudo confere o login do Projudi; depois a página remoto.html (módulos da esteira) monta a fila/lote — e confere a IA de site — e aqui só se espera o resultado. */
+async function remotoRodar(c, nomePc) {
+  await remotoResultado(c.id, "andando", "Conferindo o Projudi…");
+  try { await garantirOffscreen(); const l = await ler("lista", await baixar(LISTA)); if (!l.logado) return remotoFalhou(c.id, `Projudi deslogado em “${nomePc}”: entre no Projudi nesse computador e tente de novo.`); } catch (e) { return remotoFalhou(c.id, "Não consegui falar com o Projudi neste computador: " + String(e?.message || e).slice(0, 120)); }
   await remotoResultado(c.id, "andando", "Colocando os processos para trabalhar…");
   await chrome.storage.local.set({ ["remoto_cmd_" + c.id]: c.pedido || {} });
   await chrome.tabs.create({ url: chrome.runtime.getURL("remoto.html?cmd=" + c.id), active: false });
   let res = null;
   for (let i = 0; i < 600 && !res; i++) { await remotoEsperar(1000); res = (await chrome.storage.local.get("remoto_res_" + c.id))["remoto_res_" + c.id]; }
   await chrome.storage.local.remove(["remoto_cmd_" + c.id, "remoto_res_" + c.id]);
-  if (!res) return remotoResultado(c.id, "falhou", "A página que coloca os processos para trabalhar não respondeu.");
-  await remotoResultado(c.id, res.ok ? "feito" : "falhou", res.msg || (res.ok ? "Processos enviados." : "Não consegui iniciar."));
+  if (!res) return remotoFalhou(c.id, "A página que coloca os processos para trabalhar não respondeu.");
+  if (!res.ok) return remotoFalhou(c.id, res.msg || "Não consegui iniciar.");
+  await remotoResultado(c.id, "feito", res.msg || "Processos enviados.");
 }
 
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === REMOTO.ALARME) remotoSinal("alarme").catch(() => {}); });
-chrome.runtime.onStartup.addListener(() => { remotoGarantirAlarme().catch(() => {}); });
-chrome.runtime.onInstalled.addListener(() => { remotoGarantirAlarme().catch(() => {}); });
-remotoGarantirAlarme().catch(() => {});
+try { chrome.alarms.clear(REMOTO.ALARME); } catch (e) { /* sem alarme antigo */ }      // não há mais consulta periódica
 
 chrome.runtime.onMessage.addListener((m, s, responder) => {
   if (!m || typeof m.acao !== "string" || !m.acao.startsWith("remoto-")) return false;
   (async () => {
     if (m.acao === "remoto-estado") {      // o Studio (neste computador) pergunta: nome, se o nome já foi dado, se o recurso está liberado
       const pc = await remotoPc(), { remoto_liberado: lib = false, remoto_sinal_ts: ts = 0 } = await chrome.storage.local.get(["remoto_liberado", "remoto_sinal_ts"]);
-      if (Date.now() - remotoUltimoSinal > 2 * 60_000) remotoSinal("studio").catch(() => {});      // o Studio abriu: aproveita para dar sinal (sem esperar os 10 min)
+      if (Date.now() - remotoUltimoSinal > 10 * 60_000) { await Promise.race([remotoSinal("studio"), remotoEsperar(8000)]); const f = await chrome.storage.local.get(["remoto_pc", "remoto_liberado", "remoto_sinal_ts"]); return { ok: true, pc: { id: pc.id, nome: f.remoto_pc?.nome || pc.nome, nomeDefinido: !!(f.remoto_pc?.nomeDefinido) }, liberado: !!f.remoto_liberado, ultimoSinal: f.remoto_sinal_ts || 0 }; }      // o Studio abriu: se apresenta e já sabe se está liberado
       return { ok: true, pc: { id: pc.id, nome: pc.nome, nomeDefinido: !!pc.nomeDefinido }, liberado: !!lib, ultimoSinal: ts };
     }
     if (m.acao === "remoto-nome") {
@@ -117,6 +127,7 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       return { ok: true, pc: { id: novo.id, nome: novo.nome, nomeDefinido: true }, sinal: r.ok };
     }
     if (m.acao === "remoto-sinal-agora") return { ok: true, resultado: await remotoSinal("manual") };
+    if (m.acao === "remoto-executar") return remotoReceber(m.comando);      // o comando chegou pela conexão ao vivo do Studio
     return { ok: false, erro: "ação desconhecida" };
   })().then(responder, (e) => responder({ ok: false, erro: String(e.message || e) }));
   return true;

@@ -1107,9 +1107,9 @@
   addEventListener("message", (ev) => {
     const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "monitor" || typeof d.reqId !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "monitor", reqId: d.reqId, ...o }, window.location.origin);
-    const acao = { config: "monitor-config", estado: "monitor-estado", agora: "monitor-agora", lista: "monitor-lista", remotoEstado: "remoto-estado", remotoNome: "remoto-nome", remotoSinal: "remoto-sinal-agora" }[d.fase]; if (!acao) return;
+    const acao = { config: "monitor-config", estado: "monitor-estado", agora: "monitor-agora", lista: "monitor-lista", remotoEstado: "remoto-estado", remotoNome: "remoto-nome", remotoSinal: "remoto-sinal-agora", remotoExecutar: "remoto-executar" }[d.fase]; if (!acao) return;
     try {
-      chrome.runtime.sendMessage({ acao, ligado: d.ligado, modos: d.modos, desligadas: d.desligadas, escolhidas: d.escolhidas, chave: d.chave, agora: !!d.agora, nome: d.nome }, (r) => {
+      chrome.runtime.sendMessage({ acao, ligado: d.ligado, modos: d.modos, desligadas: d.desligadas, escolhidas: d.escolhidas, chave: d.chave, agora: !!d.agora, nome: d.nome, comando: d.comando }, (r) => {
         if (chrome.runtime.lastError) return resp({ ok: false, erro: String(chrome.runtime.lastError.message || "a extensão não respondeu") });
         resp(r || { ok: false, erro: "a extensão não respondeu" });
       });
