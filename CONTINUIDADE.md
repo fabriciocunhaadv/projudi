@@ -1,5 +1,11 @@
 # Continuidade do desenvolvimento — Extensão "Conclusões Projudi" + Studio "Assessor Judicial"
 
+## REGRAS DE COERÊNCIA (lei do projeto — o usuário cobrou em 14/12/2026; leia antes de mexer)
+1. Siga o padrão que já existe na extensão e no Studio (mesmas classes, nomes curtos, tema holográfico escuro único); nada de criar "como se fosse novo".
+2. Toda tela/botão novo ou alterado: layout conferido em notebook 1366, tela grande 1920 e celular 390, com teste (`tests/e2e_*`), e rodar os testes de antes e de depois do que já existe no mesmo lugar.
+3. Organismo vivo: toda mudança alimenta o Cérebro/manual do Studio e os dois `CONTINUIDADE.md`. Só alterar o que foi pedido; recurso novo nasce desligado atrás de liberação.
+4. Antes de publicar: zip em `publicacao/` (por `empacotar.py`), versão nova no `manifest.json`, `git ls-remote` == HEAD, e só com "pode publicar".
+
 > Documento para abrir uma conversa nova e retomar o trabalho. Diga à IA: "leia CONTINUIDADE.md e continue". Atualize-o ao fim de cada etapa.
 
 ## Quem e como
