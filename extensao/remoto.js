@@ -89,7 +89,8 @@ async function remotoVerificar(c, nomePc) {
   const { automacao: aut = {} } = await chrome.storage.sync.get("automacao");
   const etiqueta = (p) => { const k = remotoChave(p); return naFila.has(k) ? { etiqueta: "fila", onde: naFila.get(k) } : aLancar.has(k) ? { etiqueta: "feito" } : { etiqueta: "novo" }; };
   const linha = (s, p, tipo) => ({ processo: p.processo, url: p.url || "", urlPre: p.urlPre || "", serventia: s.serventia, serventiaUrl: s.url || "", classificador: p.classificador || "", tipo, dataInicio: p.dataInicio || "", ...etiqueta(p.processo) });
-  const serventias = (estado.serventias || []).map((s) => ({ serventia: s.serventia, perfil: s.perfil || "", url: s.url || "", prompt: aut[s.serventia]?.prompt || "", promptAgaia: aut[s.serventia]?.promptAgaia || "", erro: s.erro || undefined,
+  const sug = (serv) => { try { return globalThis.Sugestoes ? Sugestoes.prompt(serv) : ""; } catch (e) { return ""; } };      // a mesma sugestão da tela do computador (ex.: vara de Família → “Outros Área Judicial - Família e Sucessões”)
+  const serventias = (estado.serventias || []).map((s) => ({ serventia: s.serventia, perfil: s.perfil || "", url: s.url || "", prompt: aut[s.serventia]?.prompt || sug(s.serventia), promptAgaia: aut[s.serventia]?.promptAgaia || "", erro: s.erro || undefined,
     na: (s.processos?.naoAnalisadas || []).map((p) => linha(s, p, "na")), pre: (s.processos?.preAnalisadas || []).map((p) => linha(s, p, "pre")) }));
   const n = serventias.reduce((t, s) => t + s.na.length + s.pre.length, 0);
   await remotoResultado(c.id, "feito", `${n} processo(s) em ${serventias.length} serventia(s)`, { geradoEm: Date.now(), computador: nomePc, projudi: "ok", serventias });

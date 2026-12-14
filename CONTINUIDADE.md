@@ -773,3 +773,6 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 - Testes: `tests/e2e_remoto.py` (novo); regressão monitor/lote/esteira/fila ok.
 
 - Revisão (versão 5.9.29): falhas com MOTIVO (`remotoFalhou`: resultado `falhou` ao servidor + notificação do Chrome no computador); Projudi deslogado é checado antes de verificar/rodar; para `ia`, `remoto-pagina.js` confere autorização e prontidão da IA de site antes de baixar PDFs. Teste: `tests/e2e_remoto.py` (entrega ao vivo, notificação, IA sem login, Projudi deslogado).
+
+## 5.9.30 — Comando remoto: prompt já vem escolhido (14/12/2026)
+- `remoto.js` agora carrega `sugestoes.js` no segundo plano (`importScripts`) e, no resultado do "verificar", usa o prompt configurado na extensão para a serventia OU a sugestão da extensão (`Sugestoes.prompt`, ex.: vara de Família → "Outros Área Judicial - Família e Sucessões"), como na tela do computador. Teste: `tests/e2e_remoto.py`.

@@ -74,6 +74,8 @@ def main():
         res = h[-1].get("resultado") or {}; sv = res.get("serventias", []); v(res.get("projudi") == "ok" and res.get("computador") == "Sala" and len(sv) >= 1, f"resultado do Projudi por serventia ({len(sv)})")
         todas = [l for s in sv for l in s["na"] + s["pre"]]; v(len(todas) >= 5 and all(l["processo"] and "etiqueta" in l for l in todas), f"cada processo traz número e etiqueta ({len(todas)} processos)")
         v(any(s["prompt"] == "Cível - Sentença" for s in sv), "traz o prompt configurado para a serventia (o celular mostra e deixa trocar)")
+        sug_b = sw.evaluate("Sugestoes.prompt(" + json.dumps(SERV_B) + ")"); sug_ok = [x for x in sv if x["serventia"] == SERV_B]
+        v(sug_ok and sug_ok[0]["prompt"] == sug_b, f"serventia sem prompt configurado vem com a SUGESTÃO da extensão, como no computador ({sug_b!r})")
         v(E["serv"] == SERV_A, "voltou para a serventia que estava aberta")
         # etiquetas: aLancar / fila (local e de outro computador)
         e1 = sw.evaluate("remotoChave('5000001-11.2026.8.09.0166')"); v(e1 == "500000111", f"chave do processo ({e1})")
