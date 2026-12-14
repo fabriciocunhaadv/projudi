@@ -50,7 +50,12 @@ with sync_playwright() as p:
     r = pedir({"acao": "dossie-movs", "processo": PROC})(pgx)
     ok((not r["ok"]) and r.get("situacao") == "sem-arquivo", "arquivo apagado: a lista de movimentações também avisa (não lê de cópia escondida)")
     # 3) "Baixar o processo de novo": monta um lote de UM processo a partir das listas lidas; não duplica enquanto roda
-    r = pedir({"acao": "dossie-baixar", "processo": PROC})(pgx); ok((not r["ok"]) and "Não achei este processo" in r["erro"], "processo fora das listas da extensão: orienta a verificar")
+    r = pedir({"acao": "dossie-baixar", "processo": "123"})(pgx); ok((not r["ok"]) and "Não achei este processo" in r["erro"], "número incompleto e fora das listas: orienta a verificar")
+    # processo FORA das listas (ex.: análise feita pelo "Nova Análise"): não é beco sem saída; abre pelo número, como a esteira e o Gerar PDF
+    r = pedir({"acao": "dossie-baixar", "processo": PROC})(pgx); ok(r["ok"] and r.get("jobId"), "processo fora das listas: monta o lote pelo número do processo")
+    lote0 = sw.evaluate("(i) => chrome.storage.local.get('lote_' + i)", r["jobId"])["lote_" + r["jobId"]]
+    ok("ProcessoNumero=" in lote0["itens"][0]["url"] and lote0["itens"][0]["serventiaUrl"] == "" and lote0["opcoes"]["studio"]["ativo"] is False, f"abre pela busca por número, sem serventia e sem mandar para IA: {lote0['itens'][0]['url']}")
+    sw.evaluate("(a) => chrome.storage.local.remove(a)", ["dossie_job_" + PROC.replace("-", "").replace(".", "")[:9], "lote_" + r["jobId"]])
     sw.evaluate("() => chrome.storage.local.set({ estado: { status: 'ok', quando: Date.now(), serventias: [{ serventia: 'Vara de Família e Sucessões', perfil: 'Juiz', url: 'Usuario?x=1', processos: { naoAnalisadas: [], preAnalisadas: [{ processo: '" + PROC + "', url: 'BuscaProcesso?Id=1', classificador: 'Conclusos' }] } }] } })")
     r = pedir({"acao": "dossie-baixar", "processo": PROC})(pgx); ok(r["ok"] and r.get("jobId"), "monta o lote de um processo")
     lote = sw.evaluate("(i) => chrome.storage.local.get('lote_' + i)", r["jobId"])["lote_" + r["jobId"]]

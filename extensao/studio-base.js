@@ -3,6 +3,12 @@
 (() => {
   if (window.__projudiStudioBase) return;
   window.__projudiStudioBase = true;
+  // Só UMA cópia deste script manda na página. Se a extensão é atualizada/recarregada com o Studio aberto, a cópia antiga fica na página (sem poder falar com a extensão) e a nova entra:
+  // sem isto apareciam DOIS botões “Lançar no Projudi” e as duas cópias respondiam ao Studio (uma com resposta velha). A mais nova é a dona; a antiga se cala e some.
+  const MEU_ID = Date.now() + "-" + Math.random().toString(36).slice(2);
+  document.documentElement.dataset.projudiStudioDono = MEU_ID;
+  const souDono = () => document.documentElement.dataset.projudiStudioDono === MEU_ID;
+  try { document.querySelectorAll('[data-projudi-ext="lancar-projudi"],[data-projudi-ext="studio-envio"]').forEach((e) => e.remove()); } catch (e) { /* nada */ }
   try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; document.documentElement.dataset.assessorExtensaoRecursos = "pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,comando-remoto,sentenca-video-web,varredura-pre,varredura-pre-escolha,dossie,dossie-reavaliar,recorte-autos"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
   // Perfil de quem está logado no Studio (o app publica em data-assessor-perfil): guardado para a página "Inicie aqui" mostrar a Lupa do Magistrado só para magistrado.
   // Só grava quando o app informa um perfil (não apaga ao sair da conta nem enquanto a página ainda carrega).
@@ -951,7 +957,7 @@
 
   // ----- Atualizar modelos do Projudi a pedido do app: o app pede (window.postMessage fase "atualizar") um modelo por vez; a extensão relê no Projudi e devolve o texto atual -----
   addEventListener("message", (ev) => {
-    const d = ev.data; if (ev.source !== window || !d || d.__projudi !== "modelos" || d.fase !== "atualizar") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || !d || d.__projudi !== "modelos" || d.fase !== "atualizar") return;
     const resp = (o) => window.postMessage({ __projudiResp: "modelos", reqId: d.reqId, ...o }, window.location.origin);
     try { chrome.runtime.sendMessage({ acao: "modelos-atualizar-um", item: d.item }, (r) => { if (chrome.runtime.lastError) return resp({ tipo: "erro", erro: String(chrome.runtime.lastError.message || "a extensão não respondeu") }); resp(r?.ok ? { tipo: "ok-um", item: r.item } : { tipo: "erro", erro: r?.erro || "a extensão não conseguiu ler o modelo" }); }); }
     catch (e) { resp({ tipo: "erro", erro: String(e?.message || e) }); }
@@ -959,7 +965,7 @@
 
   // ----- “Buscar minuta lançada” (só Super Admin, no Studio): o app pede (window.postMessage fase "ler") o texto que está salvo na pré-análise do processo; a extensão LÊ o editor e devolve. Não escreve nada no Projudi. -----
   addEventListener("message", async (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "minuta-lancada" || (d.fase !== "ler" && d.fase !== "serventias") || typeof d.reqId !== "string") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "minuta-lancada" || (d.fase !== "ler" && d.fase !== "serventias") || typeof d.reqId !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "minuta-lancada", reqId: d.reqId, ...o }, window.location.origin);
     if (d.fase === "serventias") {      // lista das serventias do usuário (as não ocultas), para ele escolher onde procurar o processo
       try { const l = await chrome.runtime.sendMessage({ acao: "lancar-serventias", processo: String(d.processo || "") }); resp({ tipo: "serventias", serventias: Array.isArray(l?.serventias) ? l.serventias : [], sugerida: l?.sugerida || "" }); }
@@ -990,7 +996,7 @@
 
   // ----- Lupa → “Enviar ao Projudi (Refazer)”: o app pede (fase "enviar") que a extensão abra a pré-análise do processo, clique em Refazer e escreva a orientação em destaque. Não salva nada. -----
   addEventListener("message", async (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "devolver-refazer" || d.fase !== "enviar" || typeof d.reqId !== "string") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "devolver-refazer" || d.fase !== "enviar" || typeof d.reqId !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "devolver-refazer", reqId: d.reqId, ...o }, window.location.origin);
     window.__devolverReqId = d.reqId;
     try {
@@ -1004,7 +1010,7 @@
 
   // ----- Varredura de pré-análises com recado grifado (JUIZ, só quando clica "Verificar" no Studio): o app pede iniciar / estado / cancelar; a página varredura.html faz o trabalho e o andamento fica no storage. -----
   addEventListener("message", (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "varredura-pre" || typeof d.reqId !== "string") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "varredura-pre" || typeof d.reqId !== "string") return;
     const acao = { iniciar: "varredura-pre-iniciar", estado: "varredura-pre-estado", cancelar: "varredura-pre-cancelar", listar: "varredura-pre-serventias" }[d.fase]; if (!acao) return;
     const resp = (o) => window.postMessage({ __projudiResp: "varredura-pre", reqId: d.reqId, ...o }, window.location.origin);
     try { const selecao = Array.isArray(d.selecao) ? d.selecao.filter((x) => typeof x === "string").slice(0, 300) : undefined; chrome.runtime.sendMessage({ acao, selecao }, (r) => { if (chrome.runtime.lastError) return resp({ ok: false, erro: String(chrome.runtime.lastError.message || "a extensão não respondeu") }); resp(r || { ok: false, erro: "a extensão não respondeu" }); }); }
@@ -1013,7 +1019,7 @@
 
   // ----- DOSSIÊ do processo (PDF com OCR guardado pela extensão): o app pergunta o estado ("estado") ou pede para baixar de novo ("baixar"); a tela dos autos ao lado da minuta usa isto. Só lê/pede, nada é alterado no Projudi. -----
   addEventListener("message", (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "dossie" || typeof d.reqId !== "string" || typeof d.processo !== "string") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "dossie" || typeof d.reqId !== "string" || typeof d.processo !== "string") return;
     const acao = { estado: "dossie-estado", baixar: "dossie-baixar", movs: "dossie-movs", texto: "dossie-texto" }[d.fase]; if (!acao) return;
     const resp = (o) => window.postMessage({ __projudiResp: "dossie", reqId: d.reqId, ...o }, window.location.origin);
     try { chrome.runtime.sendMessage({ acao, processo: d.processo.slice(0, 40), movs: Array.isArray(d.movs) ? d.movs.filter((n) => Number.isInteger(n)).slice(0, 3000) : undefined }, (r) => { if (chrome.runtime.lastError) return resp({ ok: false, erro: String(chrome.runtime.lastError.message || "a extensão não respondeu") }); resp(r || { ok: false, erro: "a extensão não respondeu" }); }); }
@@ -1022,7 +1028,7 @@
 
   // ----- “Refazer só com alguns eventos” (minuta do motor principal): o app pede (fase "iniciar"); a extensão abre o Projudi na serventia/processo e na janela Gerar PDF; o assessor marca e devolve. Andamento e fim voltam por aqui. -----
   addEventListener("message", (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "refazer-parcial" || d.fase !== "iniciar" || typeof d.reqId !== "string") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "refazer-parcial" || d.fase !== "iniciar" || typeof d.reqId !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "refazer-parcial", reqId: d.reqId, ...o }, window.location.origin);
     window.__refazerReqId = d.reqId;
     try {
@@ -1034,7 +1040,7 @@
 
   // ----- Pauta de audiências pelo Studio: o app pede (serventias | ler | enviar); a extensão lê o Projudi numa aba escondida e devolve a lista, ou põe os marcados na esteira (PDF+OCR → Mesa de Audiência) -----
   addEventListener("message", (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "pauta" || typeof d.reqId !== "string" || !["serventias", "ler", "enviar"].includes(d.fase)) return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "pauta" || typeof d.reqId !== "string" || !["serventias", "ler", "enviar"].includes(d.fase)) return;
     const resp = (o) => window.postMessage({ __projudiResp: "pauta", reqId: d.reqId, ...o }, window.location.origin);
     try {
       if (d.fase === "enviar") {
@@ -1057,7 +1063,7 @@
 
   // ----- Minuta do Studio → esteira no modo Agaia: o app pede (um processo); a extensão o põe na fila e a esteira manda ao Agaia e devolve a minuta ao Histórico -----
   addEventListener("message", (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "agaia-esteira" || (d.fase !== "enviar" && d.fase !== "opcoes") || typeof d.reqId !== "string") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "agaia-esteira" || (d.fase !== "enviar" && d.fase !== "opcoes") || typeof d.reqId !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "agaia-esteira", reqId: d.reqId, ...o }, window.location.origin);
     try {
       const chave = "agaiaest_res_" + d.reqId.replace(/[^\w-]/g, "").slice(0, 60);
@@ -1073,7 +1079,7 @@
 
   // ----- Minuta do Studio → esteira no modo IA externa (ChatGPT, Gemini, Claude, Jusbrasil, Minuta IA): o app pede (um processo, uma IA, um prompt do Studio); a aba da extensão acha o processo e monta o lote -----
   addEventListener("message", (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "ia-externa-esteira" || d.fase !== "enviar" || typeof d.reqId !== "string") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "ia-externa-esteira" || d.fase !== "enviar" || typeof d.reqId !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "ia-externa-esteira", reqId: d.reqId, ...o }, window.location.origin);
     try {
       const chave = "iaext_res_" + d.reqId.replace(/[^\w-]/g, "").slice(0, 60);
@@ -1089,7 +1095,7 @@
 
   // ----- Minuta/Studio → Agaia ou IA de site com um RECORTE do processo (movimentações escolhidas ou o processo inteiro), da cópia guardada pela extensão -----
   addEventListener("message", (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "recorte" || d.fase !== "enviar" || typeof d.reqId !== "string") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "recorte" || d.fase !== "enviar" || typeof d.reqId !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "recorte", reqId: d.reqId, ...o }, window.location.origin);
     try {
       const chave = "recorte_res_" + d.reqId.replace(/[^\w-]/g, "").slice(0, 60);
@@ -1105,7 +1111,7 @@
 
   // ----- Monitor de conclusos: o app liga/desliga, escolhe serventias e entrega a chave; a extensão (monitor.js) lê o Projudi a cada 10 min e devolve o estado -----
   addEventListener("message", (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "monitor" || typeof d.reqId !== "string") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "monitor" || typeof d.reqId !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "monitor", reqId: d.reqId, ...o }, window.location.origin);
     const acao = { config: "monitor-config", estado: "monitor-estado", agora: "monitor-agora", lista: "monitor-lista", remotoEstado: "remoto-estado", remotoNome: "remoto-nome", remotoSinal: "remoto-sinal-agora", remotoExecutar: "remoto-executar" }[d.fase]; if (!acao) return;
     try {
@@ -1118,7 +1124,7 @@
 
   // ----- Prompt do Studio → Agaia: o app pede (um prompt por vez); a extensão troca o texto do prompt de mesmo título no Agaia e devolve o resultado -----
   addEventListener("message", (ev) => {
-    const d = ev.data; if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "agaia-prompt" || typeof d.reqId !== "string") return;
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "agaia-prompt" || typeof d.reqId !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "agaia-prompt", reqId: d.reqId, ...o }, window.location.origin);
     try {
       const acao = d.fase === "copias" ? "agaia-prompt-copias" : d.fase === "enviar" ? "agaia-prompt-enviar" : "";
@@ -1133,7 +1139,7 @@
   // ----- Tratamento de PDF pela extensão: o app entrega o PDF em partes (window.postMessage) e a extensão (página pdf-studio) devolve andamento e texto -----
   if (window.top === window) window.addEventListener("message", async (ev) => {
     const d = ev.data;
-    if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "pdf-tratar" || typeof d.id !== "string") return;
+    if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "pdf-tratar" || typeof d.id !== "string") return;
     const resp = (o) => window.postMessage({ __projudiResp: "pdf-tratar", id: d.id, ...o }, window.location.origin);
     const enviar = (acao, extra = {}) => chrome.runtime.sendMessage({ acao, id: d.id, ...extra });
     try {
@@ -1152,7 +1158,7 @@
   const svPartes = new Map();      // "reqId:idx:n" -> função que confirma a parte
   if (window.top === window) window.addEventListener("message", (ev) => {
     const d = ev.data;
-    if (ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudiResp !== "sv" || typeof d.reqId !== "string") return;
+    if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudiResp !== "sv" || typeof d.reqId !== "string") return;
     if (d.tipo === "parte-ok") { const f = svPartes.get(`${d.reqId}:${d.idx}:${d.n}`); if (f) f(); return; }
     const { __projudiResp, ...resto } = d;
     try { chrome.storage.local.set({ ["studio_sv_" + d.reqId]: { ...resto, em: Date.now() } }); } catch (e) { /* extensão recarregada */ }
@@ -1275,7 +1281,7 @@
       const reqId = "md" + Date.now() + Math.random().toString(36).slice(2, 6);
       const fim = new Promise((ok) => {
         const t = setTimeout(() => { removeEventListener("message", ouvir); ok({ ok: false, erro: "o app não respondeu ao envio dos modelos (atualize a aba do Studio e tente de novo)" }); }, 90000);
-        const ouvir = (ev) => { const d = ev.data; if (ev.source !== window || !d || d.__projudiResp !== "modelos" || d.reqId !== reqId) return; clearTimeout(t); removeEventListener("message", ouvir); ok(d.tipo === "ok" ? { ok: true, gravados: d.gravados, iguais: d.iguais, ignorados: d.ignorados } : { ok: false, erro: d.erro || "o app recusou os modelos" }); };
+        const ouvir = (ev) => { const d = ev.data; if (!souDono() || ev.source !== window || !d || d.__projudiResp !== "modelos" || d.reqId !== reqId) return; clearTimeout(t); removeEventListener("message", ouvir); ok(d.tipo === "ok" ? { ok: true, gravados: d.gravados, iguais: d.iguais, ignorados: d.ignorados } : { ok: false, erro: d.erro || "o app recusou os modelos" }); };
         addEventListener("message", ouvir);
       });
       window.postMessage({ __projudi: "modelos", fase: "enviar", reqId, itens: m.itens || [] }, window.location.origin);
@@ -1327,6 +1333,7 @@
   document.documentElement.appendChild(host);
   async function atualizarBotao() {
     try {
+      if (!souDono()) { host.remove(); return; }      // cópia antiga do script: some
       if (!host.isConnected) document.documentElement.appendChild(host);
       const pend = await pendentes(), tem = minutaDoPainel().length > 200 || !!resultadoTurbo();
       if (!pend.length || !tem) { caixa.style.display = "none"; return; }
@@ -1409,6 +1416,7 @@
   const numeroLP = () => ((document.getElementById("tour-meta-parties-box")?.innerText) || (resultadoTurbo()?.innerText) || document.body.innerText.slice(0, 6000) || "").match(/\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}/)?.[0] || "";
   async function atualizarLP() {
     try {
+      if (!souDono()) { hostLP.remove(); return; }      // cópia antiga do script (extensão atualizada com a página aberta): some
       // Minuta do resultado: o botão fica no FIM da minuta (no espaço reservado pelo Studio depois da assinatura), e só aparece quando a pessoa rola até lá.
       // Sem esse espaço (Studio mais antigo) ou no resultado do Turbo, continua flutuante como antes.
       const vaga = document.querySelector('[data-testid="minuta-tela-cheia"] [data-testid="slot-lancar-projudi"]') || document.querySelector('[data-testid="slot-lancar-projudi"]');

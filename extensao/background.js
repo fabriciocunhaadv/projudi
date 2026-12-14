@@ -354,7 +354,11 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       if (ant && Date.now() - ant.em < 40 * 60000) { const f = (await chrome.storage.local.get("lote_fim_" + ant.id + ":0"))["lote_fim_" + ant.id + ":0"]; if (!f) return { ok: true, jaRodando: true }; }      // já baixando: não duplica
       const { estado } = await chrome.storage.local.get("estado"); let achado = null;
       for (const sv of estado?.serventias || []) for (const tipo of ["naoAnalisadas", "preAnalisadas"]) for (const p of sv.processos?.[tipo] || []) if (!achado && DossieRegras.chaveDe(p.processo) === chave) achado = { p, sv, tipo };
-      if (!achado) return { ok: false, erro: "Não achei este processo nas listas da extensão. Abra o Projudi, clique em “Verificar agora” na extensão e tente de novo." };
+      if (!achado) {      // processo fora das listas (não está em conclusos/pré-análise): abre pelo número, como a esteira e o "Gerar PDF" já fazem
+        const d = String(m.processo || "").replace(/\D/g, "");
+        if (d.length !== 20) return { ok: false, erro: "Não achei este processo nas listas da extensão e o número dele não está completo. Abra o Projudi, clique em “Verificar agora” na extensão e tente de novo." };
+        achado = { p: { processo: String(m.processo).trim(), url: `BuscaProcesso?PaginaAtual=2&TipoConsultaProcesso=24&ProcessoNumero=${d.slice(0, 9)}-${d.slice(9)}`, classificador: "(fora das listas)" }, sv: { serventia: "(sem serventia)", url: "" }, tipo: "naoAnalisadas" };
+      }
       const { p, sv, tipo } = achado, id = String(Date.now()), hoje = new Date().toISOString().slice(0, 10), nm = (x) => String(x).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 60).replace(/[\s.]+$/g, "");
       const item = { processo: p.processo, url: p.url, classificador: p.classificador || "(sem classificador)", serventia: sv.serventia, situacao: tipo, urlPre: p.urlPre || "", serventiaUrl: sv.url || "", arquivoModelos: "", prompt: "", pasta: `Projudi/${hoje}/${nm(sv.serventia)}/${nm(p.classificador || "(sem classificador)")}` };
       await chrome.storage.local.set({ ["lote_" + id]: { itens: [item], pasta: "Projudi/" + hoje, opcoes: { atualizarBase: false, studio: { ativo: false, modo: "analise", docs: false } } }, ["dossie_job_" + chave]: { id, em: Date.now() } });
