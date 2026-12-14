@@ -7,7 +7,8 @@ const MODO_LOTE = { studio: "analise", lupa: "lupa", turbo: "turbo", ia: "ia" };
 const chave = (s) => { const t = String(s || ""), m = t.match(/(\d{1,7})[.\-](\d{1,2})(?!\d)/); return m ? m[1].padStart(7, "0") + m[2].padStart(2, "0") : t.replace(/\D/g, "").slice(0, 9); };
 const limpa = (x) => String(x).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 60).replace(/[\s.]+$/g, "");
 async function rodar(p) {
-  const itens = Array.isArray(p.itens) ? p.itens : [], modo = p.modo || "studio", iaId = p.iaId || "";
+  let itens = Array.isArray(p.itens) ? p.itens : []; const modo = p.modo || "studio", iaId = p.iaId || "";
+  if (modo === "lupa") { const n = itens.length; itens = itens.filter((i) => i.tipo === "pre"); if (!itens.length) return { ok: false, msg: "A Lupa só analisa processos pré-analisados: nenhum dos " + n + " enviados está pré-analisado." }; }      // a Lupa audita a minuta do assessor
   if (!itens.length) return { ok: false, msg: "Nenhum processo para rodar." };
   const { automacao = {} } = await chrome.storage.sync.get("automacao");
   const promptDe = (serv) => (p.prompts && p.prompts[serv]) || (modo === "agaia" && automacao[serv]?.promptAgaia) || automacao[serv]?.prompt || (globalThis.Sugestoes ? Sugestoes.prompt(serv) : "") || "";
@@ -28,7 +29,7 @@ async function rodar(p) {
     try { chrome.runtime.sendMessage({ acao: "esteira-abrir" }); } catch (e) { /* a esteira abre pelo link */ }
     return { ok: true, msg: `${n} processo(s) na fila do Agaia neste computador.` };
   }
-  const lote = String(Date.now()), lista = itens.map((i) => ({ processo: i.processo, url: i.url, classificador: i.classificador || "(sem classificador)", serventia: i.serventia, situacao: i.tipo, urlPre: i.urlPre || "", serventiaUrl: i.serventiaUrl || "", arquivoModelos: automacao[i.serventia]?.arquivoModelos || "", prompt: promptDe(i.serventia),
+  const lote = String(Date.now()), lista = itens.map((i) => ({ processo: i.processo, url: i.url, classificador: i.classificador || "(sem classificador)", serventia: i.serventia, situacao: i.tipo === "pre" ? "preAnalisadas" : "naoAnalisadas", urlPre: i.urlPre || "", serventiaUrl: i.serventiaUrl || "", arquivoModelos: automacao[i.serventia]?.arquivoModelos || "", prompt: promptDe(i.serventia),
     pasta: `Projudi/${hoje}/${[i.serventia, i.classificador || "(sem classificador)"].map(limpa).join("/")}` }));
   await chrome.storage.local.set({ ["lote_" + lote]: { itens: lista, pasta: "Projudi/" + hoje, opcoes: { atualizarBase: false, studio: { ativo: true, modo: MODO_LOTE[modo] || "analise", docs: false, iaId } } } });
   await chrome.tabs.create({ url: chrome.runtime.getURL("lote.html?lote=" + lote), active: false });

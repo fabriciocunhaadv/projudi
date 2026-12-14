@@ -91,6 +91,14 @@ def main():
         ao_vivo("d" * 32, "rodar", {"modo": "agaia", "itens": itens, "prompts": {SERV_B: "Cível - Sentença"}}); time.sleep(8); h = E["resultados"].get("d" * 32, [])
         fila = sw.evaluate("async () => Object.entries(await chrome.storage.local.get(null)).filter(([k, v]) => /^esteira_m/.test(k) && v.modo === 'agaia').map(([k, v]) => v)")
         v(h and h[-1]["estado"] == "feito" and fila and fila[0]["prompt"] == "Cível - Sentença" and fila[0]["processo"] == "5293296-60.2026.8.09.0166", f"rodar (Agaia): entra na fila da esteira com o prompt do celular ({h[-1]['msg'] if h else ''})")
+        # Lupa: só os pré-analisados vão (a Lupa audita a minuta do assessor); situação no formato que o lote espera
+        mix = [{**itens[0], "processo": "5293296-60.2026.8.09.0166", "tipo": "na"}, {**itens[0], "processo": "5222110-33.2026.8.09.0166", "tipo": "pre", "urlPre": "BuscaProcesso?Id_Processo=9"}]
+        sw.evaluate("async () => { const t = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(t).filter((k) => k.startsWith('lote_') && k !== 'lote_sessao_ts')); }")
+        ao_vivo("8" * 32, "rodar", {"modo": "lupa", "itens": mix, "prompts": {SERV_B: "Cível - Sentença"}}); time.sleep(8); h = E["resultados"].get("8" * 32, [])
+        lotes = sw.evaluate("async () => Object.entries(await chrome.storage.local.get(null)).filter(([k]) => k.startsWith('lote_') && k !== 'lote_sessao_ts').map(([k, v]) => v)")
+        v(h and h[-1]["estado"] == "feito" and lotes and len(lotes[-1]["itens"]) == 1 and lotes[-1]["itens"][0]["processo"] == "5222110-33.2026.8.09.0166" and lotes[-1]["itens"][0]["situacao"] == "preAnalisadas" and lotes[-1]["opcoes"]["studio"]["modo"] == "lupa", f"Lupa: só o pré-analisado vai, com situacao preAnalisadas ({h[-1]['msg'] if h else ''})")
+        ao_vivo("7" * 32, "rodar", {"modo": "lupa", "itens": [mix[0]], "prompts": {SERV_B: "Cível - Sentença"}}); time.sleep(8); h = E["resultados"].get("7" * 32, [])
+        v(h and h[-1]["estado"] == "falhou" and "pré-analisados" in h[-1]["msg"], f"Lupa só com não analisados: falha com motivo ({h[-1]['msg'] if h else ''})")
         # motivos de falha: IA de site sem autorização/login; Projudi deslogado (verificar e rodar)
         ao_vivo("e" * 32, "rodar", {"modo": "ia", "iaId": "gemini", "itens": itens, "prompts": {SERV_B: "Cível - Sentença"}}); time.sleep(10); h = E["resultados"].get("e" * 32, [])
         v(h and h[-1]["estado"] == "falhou" and "Gemini" in h[-1]["msg"] and ("autorização" in h[-1]["msg"] or "não está pronto" in h[-1]["msg"] or "Não consegui conferir" in h[-1]["msg"]), f"outra IA sem login/autorização: o motivo diz qual IA ({h[-1]['msg'] if h else ''})")

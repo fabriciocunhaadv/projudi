@@ -776,3 +776,7 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 
 ## 5.9.30 — Comando remoto: prompt já vem escolhido (14/12/2026)
 - `remoto.js` agora carrega `sugestoes.js` no segundo plano (`importScripts`) e, no resultado do "verificar", usa o prompt configurado na extensão para a serventia OU a sugestão da extensão (`Sugestoes.prompt`, ex.: vara de Família → "Outros Área Judicial - Família e Sucessões"), como na tela do computador. Teste: `tests/e2e_remoto.py`.
+
+## 5.9.31 — Comando remoto: Lupa e situação correta do lote (14/12/2026)
+- Modo **Lupa** (para quem tem Lupa no Studio: magistrado/Super Admin → "Lupa do Magistrado"; assessor → "Lupa do Assessor"): só os pré-analisados vão (a Lupa audita a minuta do assessor); no celular aparece o aviso de quantos vão e quantos ficam de fora; `remoto-pagina.js` filtra de novo e falha com motivo se nenhum for pré-analisado.
+- Correção: `remoto-pagina.js` passava `situacao: "na"/"pre"` ao lote; o lote espera `"naoAnalisadas"/"preAnalisadas"` (usado para achar o processo e a minuta do assessor). Agora converte. Testes: `tests/e2e_remoto.py` (Lupa).
