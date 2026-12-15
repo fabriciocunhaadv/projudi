@@ -435,9 +435,8 @@ $("linhas").addEventListener("click", async (ev) => {
     const limpa = (x, d) => String(x || d).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 60);
     const pasta = `Projudi/${hoje}/${limpa(it.serventia, "Segredo")}/${limpa(it.classificador, "Segredo de justiça")}`;
     await chrome.storage.local.set({ ["lote_" + lote]: { itens: [{ processo: it.processo, url: it.url, classificador: it.classificador || "", serventia: it.serventia || "", situacao: it.tipo || "", urlPre: it.urlPre || "", serventiaUrl: it.serventiaUrl || "", arquivoModelos: automacao[chaveServ]?.arquivoModelos || "", prompt: it.prompt, aceiteSigilo: true, itemId: it.id, pasta }], pasta: "Projudi/" + hoje, opcoes: { atualizarBase: false, studio: { ativo: true, modo: "agaiapdf", docs: false } } } });
-    await atualizar(id, { estado: "pausado", sigiloso: false, erro: "", aviso: "Segredo de justiça: baixando o PDF (sem OCR) para anexar no Agaia. Esta mesma linha segue sozinha quando o PDF ficar pronto." });
-    chrome.tabs.create({ url: chrome.runtime.getURL("lote.html?lote=" + lote) });
-    desenhar(); return;
+    await atualizar(id, { estado: "pausado", sigiloso: false, erro: "", baixarLote: lote, baixarEm: Date.now(), baixando: false, aviso: "Segredo de justiça: na fila para baixar o PDF (sem OCR) e anexar no Agaia (um download por vez). Esta mesma linha segue sozinha." });
+    desenhar(); void despacharDownloads(); return;
   }
   if (a === "usar") { usarMinutaDoStudio((await todos()).find((x) => x.id === id)); return; }
   if (a === "conferido") await atualizar(id, { estado: "conferido" });
@@ -506,9 +505,40 @@ async function rodarEm(id, destino, promptForcado) {
   const limpa = (x, d) => String(x || d).replace(/[\\/:*?"<>|]+/g, "_").slice(0, 60);
   const pasta = `Projudi/${hoje}/${limpa(it.serventia, "Processo")}/${limpa(it.classificador, "Reenvio")}`;
   await chrome.storage.local.set({ ["lote_" + lote]: { itens: [{ processo: it.processo, url: it.url, classificador: it.classificador || "", serventia: it.serventia || "", situacao: it.tipo || "", urlPre: it.urlPre || "", serventiaUrl: it.serventiaUrl || "", arquivoModelos: automacao[chaveServ]?.arquivoModelos || "", prompt, itemId: it.id, pasta }], pasta: "Projudi/" + hoje, opcoes: { atualizarBase: false, studio: { ativo: true, modo: base.modo, docs: false, iaId: base.iaId } } } });
-  await atualizar(id, { estado: "pausado", sigiloso: false, erro: "", aviso: `Baixando o PDF e fazendo o OCR para rodar no ${nome} com o prompt “${prompt}”. Esta mesma linha segue sozinha quando o PDF ficar pronto.` });
-  chrome.tabs.create({ url: chrome.runtime.getURL("lote.html?lote=" + lote) });
-  desenhar(true);
+  // UM download por vez: se já há outro baixando o PDF (ou outro lote rodando no Projudi), esta linha ENTRA NA FILA e a aba só abre quando for a vez dela (despacharDownloads)
+  await atualizar(id, { estado: "pausado", sigiloso: false, erro: "", baixarLote: lote, baixarEm: Date.now(), baixando: false, aviso: `Na fila para baixar o PDF e fazer o OCR e rodar no ${nome} com o prompt “${prompt}” (um download por vez). Esta mesma linha segue sozinha.` });
+  desenhar(true); void despacharDownloads();
+}
+
+// ---- Fila de downloads do Projudi (um de cada vez) ----
+// Cada "Rodar no Studio / Agaia / IA" de uma linha que precisa baixar o PDF entra aqui em vez de abrir a aba na hora: duas abas baixando ao mesmo tempo travavam o Projudi e o computador.
+// Só a aba dona da esteira despacha. "Ocupado" = outra linha baixando (menos de 45 min) ou outro lote da extensão andando no Projudi.
+let despachando = false;
+const TETO_DOWNLOAD_MS = 45 * 60000;
+async function outroLoteAndando(ignorarLotes) {
+  const g = await chrome.storage.local.get(null), agora = Date.now();
+  for (const k of Object.keys(g)) { const m = /^lote_prog_(.+):0$/.exec(k); if (!m || ignorarLotes.has(m[1].split(":")[0])) continue; if (g["lote_fim_" + m[1] + ":0"]) continue; if (agora - Number(g[k]?.t || 0) < 3 * 60000) return true; }
+  return false;
+}
+async function despacharDownloads() {
+  if (!dono || despachando) return; despachando = true;
+  try {
+    const lista = await todos(), agora = Date.now(), g = await chrome.storage.local.get(null);
+    const ativos = [];
+    for (const it of lista.filter((x) => x.estado === "pausado" && x.baixarLote && x.baixando)) {
+      const fim = g["lote_fim_" + it.baixarLote + ":0"];
+      if (fim && fim.ok === false) { await atualizar(it.id, { estado: "erro", baixando: false, baixarLote: "", erro: String(fim.erro || "o download do processo falhou").slice(0, 300), aviso: "" }); continue; }      // o download falhou: libera a vez do próximo
+      if (agora - (it.baixandoDesde || 0) < TETO_DOWNLOAD_MS) ativos.push(it); else await atualizar(it.id, { estado: "erro", baixando: false, baixarLote: "", erro: "o download demorou demais (mais de 45 min). Tente de novo.", aviso: "" });
+    }
+    if (ativos.length) return;
+    const meus = new Set(lista.map((x) => x.baixarLote).filter(Boolean));
+    if (await outroLoteAndando(meus)) return;
+    const prox = lista.filter((x) => x.estado === "pausado" && x.baixarLote && !x.baixando).sort((a, b) => (a.baixarEm || 0) - (b.baixarEm || 0))[0];
+    if (!prox) return;
+    await atualizar(prox.id, { baixando: true, baixandoDesde: agora, aviso: "Baixando o PDF e fazendo o OCR (o próximo da fila só começa quando este terminar). Esta mesma linha segue sozinha quando o PDF ficar pronto." });
+    chrome.tabs.create({ url: chrome.runtime.getURL("lote.html?lote=" + prox.baixarLote) });
+    desenhar(true);
+  } catch (e) { /* tenta de novo no próximo ciclo */ } finally { despachando = false; }
 }
 
 // Janelinha para escolher o prompt do Studio quando nenhum corresponde à serventia do processo. Devolve o prompt escolhido ou "" se o usuário cancelar.
@@ -592,7 +622,7 @@ $("impArq").onchange = async () => {
 };
 $("limpar").onclick = async () => { await remover((await todos()).filter((i) => ["concluido", "pulado"].includes(i.estado)).map((i) => i.id)); desenhar(); };
 chrome.storage.onChanged.addListener((c, area) => { if (area === "local" && Object.keys(c).some((k) => k.startsWith("esteira_"))) { desenhar(); passo(); } });
-setInterval(passo, 3000);
+setInterval(() => { passo(); void despacharDownloads(); }, 3000);      // o despacho dos downloads (um por vez) roda à parte da fila de análise
 
 // Só uma aba executa a fila. A dona avisa que está viva (pulso); se o pulso some (aba antiga/travada ou extensão recarregada), esta aba assume.
 async function assumir(lock) {
