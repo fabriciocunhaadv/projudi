@@ -21,5 +21,7 @@ with sync_playwright() as p:
     assert "ChatGPT" in r["ultimoErro"] and r["versao"], "erro curto e versão"
     rec = r["recentes"]; assert [x["estado"] for x in rec] == ["erro", "concluido", "concluido"], rec          # o mais recente primeiro: só concluídos e com erro
     assert all(x["processo"] == "5645680-24.2026.8.09.0166" and x["serventia"] == "2ª Vara Cível" and x["quando"] > 1796000000000 for x in rec), rec
+    it = r.get("itens") or []; assert len(it) == 6 and all(x["etapa"] in ("pronto", "erro", "baixando", "baixar-fila", "aguardando", "login", "analisando", "pausado") for x in it), it      # lista POR PROCESSO para o celular acompanhar
+    assert it[-1]["etapa"] in ("pronto", "erro") and sum(1 for x in it if x["etapa"] == "pronto") == 2 and sum(1 for x in it if x["etapa"] == "erro") == 1, [x["etapa"] for x in it]
     assert "SIGILOSO" not in json.dumps(r) and "prompt" not in json.dumps(r), "o resumo não leva texto de minuta nem prompt"
     print("OK")

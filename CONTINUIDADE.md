@@ -801,3 +801,6 @@ Desenho aprovado: `desenhos/autos-ao-lado-v3.html` (repo do Studio). REGRA DO US
 
 ## Extensão 5.9.34 (16/12/2026) — aguardando "pode publicar"
 Cadastro opt-in do computador no comando remoto (`remoto.js`: `remoto_cadastro`, `remoto-cadastrar`, `remoto-nao-perguntar`; resposta `removido` do servidor vira "nao"; `studio-base.js` bridge `remotoCadastrar`/`remotoNaoPerguntar`). Zip: `publicacao/projudi-extensao-5.9.34.zip`. Detalhes no CONTINUIDADE do Studio.
+
+## Extensão 5.9.35 (16/12/2026) — aguardando "pode publicar"
+`esteira.js` `publicarResumo` agora também leva `itens`: UMA linha por processo (até 40) com a etapa (`baixando`, `baixar-fila`, `aguardando`, `login`, `analisando`, `pausado`, `erro`, `pronto`), serventia, nota curta e horário; quem está trabalhando vem primeiro. O celular usa isso para acompanhar o computador. Teste: `tests/e2e_esteira_resumo.py` (checa `itens`). Zip: `publicacao/projudi-extensao-5.9.35.zip`.

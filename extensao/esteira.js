@@ -307,9 +307,14 @@ async function publicarResumo(forcar) {
     const login = lista.find((i) => i.estado === "aguardando" && /pediu login|verifica[çc][ãa]o humana|captcha/i.test(i.aviso || ""));
     // os últimos que concluíram ou deram erro (processo, serventia, horário): o aviso do celular diz DE QUAL processo se trata; o Studio acrescenta as partes
     const recentes = lista.filter((i) => (i.estado === "concluido" || i.estado === "erro") && i.processo).sort((a, b) => (b.estadoEm || 0) - (a.estadoEm || 0)).slice(0, 6).map((i) => ({ processo: String(i.processo).slice(0, 30), serventia: String(i.serventia || "").slice(0, 80), estado: i.estado, quando: i.estadoEm || 0 }));
+    // lista POR PROCESSO (para o celular acompanhar): etapa de cada um. Os que estão trabalhando vêm primeiro; no máximo 40.
+    const etapaDe = (i) => i.estado === "concluido" ? "pronto" : i.estado === "erro" ? "erro" : (i.estado === "pausado" && i.baixarLote) ? (i.baixando ? "baixando" : "baixar-fila") : i.estado === "aguardando" ? (login && login.id === i.id ? "login" : "aguardando") : i.estado === "pausado" || i.estado === "conferindo" ? "pausado" : "analisando";
+    const ordem = { baixando: 0, analisando: 1, login: 2, "baixar-fila": 3, aguardando: 4, pausado: 5, erro: 6, pronto: 7 };
+    const itens = lista.filter((i) => i.processo).map((i) => ({ processo: String(i.processo).slice(0, 30), serventia: String(i.serventia || "").slice(0, 80), etapa: etapaDe(i), nota: String(i.estado === "erro" ? (i.erro || "") : (i.aviso || "")).slice(0, 120), quando: i.estadoEm || 0 }))
+      .sort((a, b) => (ordem[a.etapa] - ordem[b.etapa]) || (a.etapa === "pronto" || a.etapa === "erro" ? b.quando - a.quando : 0)).slice(0, 40);
     await chrome.storage.local.set({ filaResumo: {
       total: lista.length, aguardando: conta("aguardando"), analisando: conta("analisando", "gigante", "recebida", "conferido", "cadastrando"), concluidos: conta("concluido"), erros: conta("erro"), pausados: conta("pausado", "conferindo"),
-      modo: ativo?.modo || "", ia: ativo?.modo === "ia" ? (SITES_IA[ativo.iaId]?.nome || "") : "", pausa: login ? String(login.aviso).slice(0, 160) : "", pausaProcesso: login ? String(login.processo || "").slice(0, 30) : "", recentes, ultimoErro: erro ? String(erro.erro || "").slice(0, 200) : "", versao: chrome.runtime.getManifest().version, pausadaManual, ts: Date.now() } });
+      modo: ativo?.modo || "", ia: ativo?.modo === "ia" ? (SITES_IA[ativo.iaId]?.nome || "") : "", pausa: login ? String(login.aviso).slice(0, 160) : "", pausaProcesso: login ? String(login.processo || "").slice(0, 30) : "", recentes, itens, ultimoErro: erro ? String(erro.erro || "").slice(0, 200) : "", versao: chrome.runtime.getManifest().version, pausadaManual, ts: Date.now() } });
   } catch (e) { /* sem armazenamento: segue sem avisar o celular */ }
 }
 setInterval(publicarResumo, 20000); setTimeout(publicarResumo, 4000);
