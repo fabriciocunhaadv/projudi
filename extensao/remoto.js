@@ -8,6 +8,13 @@ const remotoChave = (s) => { const t = String(s || ""), m = t.match(/(\d{1,7})[.
 const remotoHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const remotoEsperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Este computador foi CADASTRADO pelo usuário para ser controlado pelo celular? "sim" | "nao" (não perguntar mais) | "" (ainda não respondeu). Quem já se apresentava ao servidor antes desta versão (tem `remoto_sinal_ts`) continua "sim". */
+async function remotoCadastro() {
+  const g = await chrome.storage.local.get(["remoto_cadastro", "remoto_sinal_ts"]);
+  if (g.remoto_cadastro === "sim" || g.remoto_cadastro === "nao") return g.remoto_cadastro;
+  if (g.remoto_sinal_ts) { await chrome.storage.local.set({ remoto_cadastro: "sim" }); return "sim"; }
+  return "";
+}
 /** Identidade deste computador: código aleatório (único por instalação) e nome. O nome é pedido ao usuário no Studio (uma vez); até lá usa uma sugestão. */
 async function remotoPc() {
   const { remoto_pc: p } = await chrome.storage.local.get("remoto_pc"); if (p?.id) return p;
@@ -31,11 +38,13 @@ async function remotoFilaLocal() {
 /** Apresenta este computador ao servidor (nome, versão, estado do Projudi, fila). Não entrega comandos: eles vêm pela conexão ao vivo. */
 async function remotoSinal(origem = "alarme", extra = {}) {
   const cfg = await monCfg(); if (!cfg.chave) return { ok: false, motivo: "sem chave" };
+  if (!extra.cadastro && (await remotoCadastro()) !== "sim") return { ok: false, motivo: "nao-cadastrado" };      // computador que o usuário não cadastrou NÃO se apresenta ao servidor (pode ser só um acesso eventual)
   if (remotoOcupado) return { ok: false, motivo: "ocupado" };
   remotoOcupado = true;
   try {
     const pc = await remotoPc(), { mon_estado: me } = await chrome.storage.local.get("mon_estado");
     const r = await remotoPost(cfg, "/sinal", { pc: pc.id, nome: pc.nome, nomeDefinido: !!pc.nomeDefinido, versao: chrome.runtime.getManifest().version, projudi: me?.estado === "deslogado" ? "deslogado" : me?.estado === "ok" ? "ok" : "", fila: await remotoFilaLocal(), ...extra });
+    if (r.removido) { await chrome.storage.local.set({ remoto_cadastro: "nao" }); remotoUltimoSinal = Date.now(); return { ok: false, motivo: "removido", removido: true }; }      // o usuário tirou este computador da lista pelo celular: não volta sozinho
     remotoUltimoSinal = Date.now();
     await chrome.storage.local.set({ remoto_pc: { ...pc, nome: r.nome || pc.nome, nomeDefinido: !!(r.nomeDefinido || pc.nomeDefinido) }, remoto_liberado: !!r.liberado, remoto_outras: r.outrasFilas || [], remoto_sinal_ts: Date.now() });
     return { ok: true, liberado: !!r.liberado };
@@ -116,11 +125,19 @@ try { chrome.alarms.clear(REMOTO.ALARME); } catch (e) { /* sem alarme antigo */ 
 chrome.runtime.onMessage.addListener((m, s, responder) => {
   if (!m || typeof m.acao !== "string" || !m.acao.startsWith("remoto-")) return false;
   (async () => {
-    if (m.acao === "remoto-estado") {      // o Studio (neste computador) pergunta: nome, se o nome já foi dado, se o recurso está liberado
-      const pc = await remotoPc(), { remoto_liberado: lib = false, remoto_sinal_ts: ts = 0 } = await chrome.storage.local.get(["remoto_liberado", "remoto_sinal_ts"]);
-      if (Date.now() - remotoUltimoSinal > 10 * 60_000) { await Promise.race([remotoSinal("studio"), remotoEsperar(8000)]); const f = await chrome.storage.local.get(["remoto_pc", "remoto_liberado", "remoto_sinal_ts"]); return { ok: true, pc: { id: pc.id, nome: f.remoto_pc?.nome || pc.nome, nomeDefinido: !!(f.remoto_pc?.nomeDefinido) }, liberado: !!f.remoto_liberado, ultimoSinal: f.remoto_sinal_ts || 0 }; }      // o Studio abriu: se apresenta e já sabe se está liberado
-      return { ok: true, pc: { id: pc.id, nome: pc.nome, nomeDefinido: !!pc.nomeDefinido }, liberado: !!lib, ultimoSinal: ts };
+    if (m.acao === "remoto-estado") {      // o Studio (neste computador) pergunta: nome, se foi cadastrado pelo usuário, se o recurso está liberado
+      const cadastro = await remotoCadastro(), pc = await remotoPc(), g = await chrome.storage.local.get(["remoto_liberado", "remoto_sinal_ts"]);
+      if (cadastro === "sim" && Date.now() - remotoUltimoSinal > 10 * 60_000) { await Promise.race([remotoSinal("studio"), remotoEsperar(8000)]); const f = await chrome.storage.local.get(["remoto_pc", "remoto_liberado", "remoto_sinal_ts"]); return { ok: true, cadastro: await remotoCadastro(), pc: { id: pc.id, nome: f.remoto_pc?.nome || pc.nome, nomeDefinido: !!(f.remoto_pc?.nomeDefinido) }, liberado: !!f.remoto_liberado, ultimoSinal: f.remoto_sinal_ts || 0 }; }      // o Studio abriu: se apresenta e já sabe se está liberado
+      return { ok: true, cadastro, pc: { id: pc.id, nome: pc.nome, nomeDefinido: !!pc.nomeDefinido }, liberado: !!g.remoto_liberado, ultimoSinal: g.remoto_sinal_ts || 0 };
     }
+    if (m.acao === "remoto-cadastrar") {      // o usuário disse SIM: "pode controlar este computador pelo celular" (com o nome que escolheu)
+      const nome = String(m.nome || "").replace(/\s+/g, " ").trim().slice(0, 60); if (!nome) return { ok: false, erro: "nome vazio" };
+      const pc = await remotoPc(); await chrome.storage.local.set({ remoto_pc: { ...pc, nome, nomeDefinido: true }, remoto_cadastro: "sim" });
+      const r = await remotoSinal("cadastro", { nome, nomeDefinido: true, cadastro: true }); const novo = await remotoPc();
+      if (!r.ok) { await chrome.storage.local.remove("remoto_cadastro"); return { ok: false, erro: r.motivo === "sem chave" ? "ligue o Monitor de conclusos neste computador (ele gera a chave que liga o celular a ele)" : `não consegui cadastrar agora (${r.motivo || "sem resposta"})` }; }
+      return { ok: true, cadastro: "sim", pc: { id: novo.id, nome: novo.nome, nomeDefinido: true }, liberado: !!r.liberado };
+    }
+    if (m.acao === "remoto-nao-perguntar") { await chrome.storage.local.set({ remoto_cadastro: "nao" }); return { ok: true, cadastro: "nao" }; }      // "não perguntar mais neste computador" (dá para cadastrar depois pela janela do celular/Studio)
     if (m.acao === "remoto-nome") {
       const nome = String(m.nome || "").replace(/\s+/g, " ").trim().slice(0, 60); if (!nome) return { ok: false, erro: "nome vazio" };
       const pc = await remotoPc(); await chrome.storage.local.set({ remoto_pc: { ...pc, nome, nomeDefinido: true } });
