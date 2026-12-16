@@ -427,6 +427,14 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       .then((aba) => { chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {}); responder({ ok: true }); }, (e) => responder({ ok: false, erro: String(e?.message || e) }));
     return true;
   }
+  if (m?.acao === "drive-buscar") {       // Studio → extensão: "buscar modelos no Drive pelo Gemini" (aba drive-busca.html; andamento em "drive_prog_<id>", resultado em "drive_res_<id>")
+    const id = String(m.reqId || "").replace(/[^\w-]/g, "").slice(0, 60);
+    if (!id) { responder({ ok: false, erro: "pedido sem identificação" }); return false; }
+    chrome.storage.local.set({ ["drive_req_" + id]: { pasta: String(m.pasta || "").slice(0, 300), resumo: String(m.resumo || "").slice(0, 1500) } })
+      .then(() => chrome.tabs.create({ url: chrome.runtime.getURL("drive-busca.html?id=" + id), active: false }))
+      .then((aba) => { chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {}); responder({ ok: true }); }, (e) => responder({ ok: false, erro: String(e?.message || e) }));
+    return true;
+  }
   if (m?.acao === "recorte-enviar") {       // Studio → extensão: manda para o Agaia ou para uma IA de site SÓ as movimentações escolhidas (ou o processo inteiro) a partir da cópia guardada do processo; sem baixar de novo no Projudi (aba recorte-add.html; resultado em "recorte_res_<id>")
     const id = String(m.reqId || "").replace(/[^\w-]/g, "").slice(0, 60);
     if (!id) { responder({ ok: false, erro: "pedido sem identificação" }); return false; }
@@ -435,7 +443,7 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       .then((aba) => { chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {}); responder({ ok: true }); }, (e) => responder({ ok: false, erro: String(e?.message || e) }));
     return true;
   }
-  if (m?.acao === "fechar-minha-aba") { if (s.tab?.id != null && /\/(pauta-ler|agaia-esteira-add|ia-externa-add|recorte-add)\.html/.test(s.tab.url || "")) chrome.tabs.remove(s.tab.id).catch(() => {}); responder({ ok: true }); return false; }
+  if (m?.acao === "fechar-minha-aba") { if (s.tab?.id != null && /\/(pauta-ler|agaia-esteira-add|ia-externa-add|recorte-add|drive-busca)\.html/.test(s.tab.url || "")) chrome.tabs.remove(s.tab.id).catch(() => {}); responder({ ok: true }); return false; }
   if (m?.acao === "minha-aba") { responder({ tabId: s.tab ? s.tab.id : null }); return false; }
   if (m?.acao === "esteira-abrir") {       // garante a aba que roda a fila de minutas
     const url = chrome.runtime.getURL("esteira.html");

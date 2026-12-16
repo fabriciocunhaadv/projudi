@@ -9,7 +9,7 @@
   document.documentElement.dataset.projudiStudioDono = MEU_ID;
   const souDono = () => document.documentElement.dataset.projudiStudioDono === MEU_ID;
   try { document.querySelectorAll('[data-projudi-ext="lancar-projudi"],[data-projudi-ext="studio-envio"]').forEach((e) => e.remove()); } catch (e) { /* nada */ }
-  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; document.documentElement.dataset.assessorExtensaoRecursos = "pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,comando-remoto,sentenca-video-web,varredura-pre,varredura-pre-escolha,dossie,dossie-reavaliar,recorte-autos"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
+  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; document.documentElement.dataset.assessorExtensaoRecursos = "drive-gemini,pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,comando-remoto,sentenca-video-web,varredura-pre,varredura-pre-escolha,dossie,dossie-reavaliar,recorte-autos"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
   // Perfil de quem está logado no Studio (o app publica em data-assessor-perfil): guardado para a página "Inicie aqui" mostrar a Lupa do Magistrado só para magistrado.
   // Só grava quando o app informa um perfil (não apaga ao sair da conta nem enquanto a página ainda carrega).
   try {
@@ -1074,6 +1074,20 @@
       chrome.runtime.sendMessage({ acao: "agaia-esteira-enviar", fase: d.fase, reqId: d.reqId, processo: String(d.processo || ""), prompt: String(d.prompt || ""), serventia: String(d.serventia || ""), serventiaUrl: typeof d.serventiaUrl === "string" ? d.serventiaUrl : "" }, (r) => {
         if (chrome.runtime.lastError || !r?.ok) terminar({ ok: false, erro: String(chrome.runtime.lastError?.message || r?.erro || "a extensão não respondeu") });
       });
+    } catch (e) { resp({ tipo: "fim", ok: false, erro: String(e?.message || e) }); }
+  });
+
+  // ----- Assistente do Gabinete → "buscar modelos no Drive pelo Gemini": o app pede (pasta + resumo SEM nomes); a aba drive-busca.html da extensão fala com o Gemini do usuário e confere os arquivos; andamento e resultado voltam pelo storage -----
+  addEventListener("message", (ev) => {
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "drive-gemini" || d.fase !== "buscar" || typeof d.reqId !== "string") return;
+    const resp = (o) => window.postMessage({ __projudiResp: "drive-gemini", reqId: d.reqId, ...o }, window.location.origin);
+    try {
+      const id = d.reqId.replace(/[^\w-]/g, "").slice(0, 60), kRes = "drive_res_" + id, kProg = "drive_prog_" + id; let fim = false;
+      const t0 = setTimeout(() => terminar({ ok: false, erro: "A extensão não respondeu a tempo. Confira a aba “Buscar modelos no seu Drive” que ela abriu (pode estar pedindo uma autorização)." }), 8 * 60000);
+      const ouvir = (mud, area) => { if (area !== "local") return; if (mud[kProg]?.newValue) resp({ tipo: "andamento", texto: String(mud[kProg].newValue.texto || "") }); if (mud[kRes]?.newValue) terminar(mud[kRes].newValue); };
+      function terminar(o) { if (fim) return; fim = true; clearTimeout(t0); try { chrome.storage.onChanged.removeListener(ouvir); chrome.storage.local.remove([kRes, kProg]); } catch (e) { /* extensão recarregada */ } resp({ tipo: "fim", ok: !!o.ok, erro: o.erro || "", aviso: o.aviso || "", itens: Array.isArray(o.itens) ? o.itens : [], ms: o.ms || 0 }); }
+      chrome.storage.onChanged.addListener(ouvir);
+      chrome.runtime.sendMessage({ acao: "drive-buscar", reqId: d.reqId, pasta: String(d.pasta || ""), resumo: String(d.resumo || "") }, (r) => { if (chrome.runtime.lastError || !r?.ok) terminar({ ok: false, erro: String(chrome.runtime.lastError?.message || r?.erro || "a extensão não respondeu") }); });
     } catch (e) { resp({ tipo: "fim", ok: false, erro: String(e?.message || e) }); }
   });
 

@@ -1,76 +1,12 @@
 // PROVA DE CONCEITO (só teste): a extensão pede ao Gemini (logado no Chrome do usuário) que ache, na pasta de modelos do Drive dele, os 3 modelos mais parecidos com um resumo;
 // confere cada link (o arquivo abre?), lê o texto com a sessão do próprio usuário e mostra os 3 com o olho (👁). Não grava nada e não manda nada ao Studio.
 import { SITES_IA, temPermissao, perguntarNaIa } from "./ia-externa-cliente.js";
+import { ORIGENS, idDoLink, extrairJson, semelhanca, textoDeDocx, lerDoDrive, montarPergunta, buscarNoDrive } from "./drive-gemini.js";
+export { idDoLink, extrairJson, semelhanca, textoDeDocx, lerDoDrive };
 const $ = (x) => document.getElementById(x);
-const ORIGENS = ["https://gemini.google.com/*", "https://drive.google.com/*", "https://*.googleusercontent.com/*"];
 const relatorio = { quando: "", pasta: "", etapas: [], itens: [], gemini: { ms: 0, chars: 0 } };
 const t0g = () => Date.now();
 const loga = (t) => { $("log").hidden = false; const linha = `${new Date().toLocaleTimeString("pt-BR")}  ${t}`; $("log").textContent += linha + "\n"; $("log").scrollTop = 1e9; relatorio.etapas.push(linha); };
-
-/** id do arquivo a partir de um link do Drive/Docs. */
-export function idDoLink(url) {
-  const u = String(url || ""); let m;
-  if ((m = u.match(/\/(?:document|spreadsheets|presentation|file)\/d\/([\w-]{15,})/))) return { id: m[1], tipo: /\/document\//.test(u) ? "doc" : "arquivo" };
-  if ((m = u.match(/[?&]id=([\w-]{15,})/))) return { id: m[1], tipo: "arquivo" };
-  return null;
-}
-/** Acha o primeiro JSON em lista na resposta (aceita ```json e texto em volta). */
-export function extrairJson(txt) {
-  const t = String(txt || ""), blocos = [...t.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1]);
-  for (const c of [...blocos, t]) { const a = c.indexOf("["), b = c.lastIndexOf("]"); if (a >= 0 && b > a) { try { const v = JSON.parse(c.slice(a, b + 1)); if (Array.isArray(v)) return v; } catch { /* tenta o próximo */ } } }
-  return null;
-}
-const semAc = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const PARADAS = new Set(["decisao", "despacho", "sentenca", "processo", "juizado", "especial", "civel", "comarca", "autos", "parte", "partes", "para", "como", "esta", "esse", "pelo", "pela", "sobre", "entre", "contra", "ainda", "porem", "assim", "todos", "desta", "deste"]);
-const toks = (s) => new Set(semAc(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 5 && !PARADAS.has(w)));
-/** Semelhança SIMPLES (só para a prova): quanto das palavras distintivas do pedido aparece no modelo. */
-export function semelhanca(resumo, texto) { const a = toks(resumo), b = toks(texto); if (!a.size) return 0; let n = 0; for (const w of a) if (b.has(w)) n++; return Math.round((n / a.size) * 100); }
-
-const entidades = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
-/** Lê word/document.xml de um .docx (zip) com o descompactador do próprio Chrome. */
-export async function textoDeDocx(bytes) {
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let eocd = -1; for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error("não parece um .docx (zip)");
-  let off = dv.getUint32(eocd + 16, true); const n = dv.getUint16(eocd + 10, true);
-  for (let k = 0; k < n; k++) {
-    if (dv.getUint32(off, true) !== 0x02014b50) break;
-    const met = dv.getUint16(off + 10, true), comp = dv.getUint32(off + 20, true), nl = dv.getUint16(off + 28, true), el = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true), lh = dv.getUint32(off + 42, true);
-    const nome = new TextDecoder().decode(bytes.subarray(off + 46, off + 46 + nl));
-    if (nome === "word/document.xml") {
-      const ln = dv.getUint16(lh + 26, true), le = dv.getUint16(lh + 28, true), ini = lh + 30 + ln + le, dados = bytes.subarray(ini, ini + comp);
-      let xmlBytes = dados;
-      if (met === 8) { const ds = new DecompressionStream("deflate-raw"), w = ds.writable.getWriter(); w.write(dados); w.close(); xmlBytes = new Uint8Array(await new Response(ds.readable).arrayBuffer()); }
-      const xml = new TextDecoder().decode(xmlBytes);
-      return xml.split(/<\/w:p>/).map((p) => entidades(p.replace(/<w:tab\s*\/>/g, "\t").replace(/<w:(?:br|cr)\s*\/>/g, "\n").replace(/<[^>]+>/g, ""))).map((p) => p.trim()).filter(Boolean).join("\n\n");
-    }
-    off += 46 + nl + el + cl;
-  }
-  throw new Error("word/document.xml não encontrado");
-}
-/** Abre o arquivo com a sessão do usuário e devolve { ok, formato, texto, bytes } ou { ok:false, erro }. */
-export async function lerDoDrive({ id, tipo }) {
-  try {
-    if (tipo === "doc") {
-      const r = await fetch(`https://docs.google.com/document/d/${id}/export?format=txt`, { credentials: "include" });
-      const ct = r.headers.get("content-type") || "";
-      if (!r.ok) return { ok: false, erro: `Google respondeu ${r.status}` };
-      if (/html/i.test(ct)) return { ok: false, erro: "o Google pediu login ou não deu acesso (resposta em HTML)" };
-      const texto = (await r.text()).replace(/^\uFEFF/, "").trim();
-      return { ok: true, formato: "Google Docs", texto };
-    }
-    const r = await fetch(`https://drive.google.com/uc?export=download&id=${id}`, { credentials: "include" });
-    const ct = r.headers.get("content-type") || "";
-    if (!r.ok) return { ok: false, erro: `Google respondeu ${r.status}` };
-    if (/text\/html/i.test(ct)) return { ok: false, erro: "o Drive devolveu uma página (login, arquivo grande ou sem permissão)" };
-    const bytes = new Uint8Array(await r.arrayBuffer());
-    if (/wordprocessingml|officedocument/i.test(ct) || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return { ok: true, formato: ".docx", texto: await textoDeDocx(bytes), tamanho: bytes.length };
-    if (/pdf/i.test(ct) || String.fromCharCode(...bytes.subarray(0, 4)) === "%PDF") return { ok: true, formato: "PDF", texto: "", tamanho: bytes.length, semTexto: "PDF: a leitura do texto entra na fase seguinte (o arquivo abre, só não foi lido aqui)." };
-    return { ok: true, formato: ct || "arquivo", texto: new TextDecoder().decode(bytes.subarray(0, 200000)), tamanho: bytes.length };
-  } catch (e) { return { ok: false, erro: String(e.message || e) }; }
-}
-
-const montarPergunta = (pasta, resumo) => `Use minha extensão do Google Drive. Procure SOMENTE na pasta "${pasta}" do meu Drive (e nas subpastas dela), pelo NOME e pelo CONTEÚDO dos arquivos, os 3 modelos de decisão, despacho ou sentença mais parecidos com o pedido abaixo.\n\nPEDIDO: ${resumo}\n\nResponda SOMENTE com um JSON, sem nenhum texto antes ou depois, neste formato: [{"nome":"nome do arquivo","link":"link do arquivo no Drive","pasta":"pasta onde está","motivo":"uma frase dizendo por que é parecido"}]. Se não achar nada, responda []. Não invente arquivos nem links: liste só o que você realmente encontrou no meu Drive.`;
 
 function olho(titulo, texto) { $("dlgT").textContent = titulo; $("dlgP").textContent = texto || "(sem texto lido)"; $("dlg").showModal(); }
 function cartao(it) {

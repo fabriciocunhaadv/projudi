@@ -811,3 +811,6 @@ Cadastro opt-in do computador no comando remoto (`remoto.js`: `remoto_cadastro`,
 
 ## Extensão 5.9.37 (16/12/2026) — aguardando "pode publicar"
 `ia-externa-cliente.js` `montarMensagem`: quando o prompt traz os marcadores do Assistente do Gabinete (`===MINUTA===`), a mensagem pede a resposta "exatamente no formato pedido, com os cinco marcadores" (e não "só a minuta"). Teste: `tests/ia_externa_nomes.test.mjs`. Inclui a prova de conceito do Drive pelo Gemini (5.9.36). Zip: `publicacao/projudi-extensao-5.9.37.zip`.
+
+## Extensão 5.9.38 (16/12/2026) — aguardando "pode publicar"
+Busca de modelos no Drive pelo Gemini para o Assistente do Gabinete: `drive-gemini.js` (núcleo, sem tela), `drive-busca.html/js` (aba aberta pelo background a pedido do Studio; pede a autorização uma vez), handler `drive-buscar` no `background.js`, ponte `drive-gemini` no `studio-base.js` (recurso anunciado "drive-gemini"; andamento e resultado pelo storage `drive_prog_/drive_res_`). `drive-poc.js` passou a usar o mesmo núcleo. Também: pedido do Assistente nas IAs de site (5.9.37). Testes: `tests/e2e_drive_busca.py`, `e2e_drive_poc.py`, `ia_externa_nomes.test.mjs`. Zip: `publicacao/projudi-extensao-5.9.38.zip`.
