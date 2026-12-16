@@ -804,3 +804,7 @@ Cadastro opt-in do computador no comando remoto (`remoto.js`: `remoto_cadastro`,
 
 ## Extensão 5.9.35 (16/12/2026) — aguardando "pode publicar"
 `esteira.js` `publicarResumo` agora também leva `itens`: UMA linha por processo (até 40) com a etapa (`baixando`, `baixar-fila`, `aguardando`, `login`, `analisando`, `pausado`, `erro`, `pronto`), serventia, nota curta e horário; quem está trabalhando vem primeiro. O celular usa isso para acompanhar o computador. Teste: `tests/e2e_esteira_resumo.py` (checa `itens`). Zip: `publicacao/projudi-extensao-5.9.35.zip`.
+
+## Extensão 5.9.36 (16/12/2026) — PROVA DE CONCEITO "modelos do Drive pelo Gemini" (só teste; aguardando "pode publicar")
+- Página escondida `drive-poc.html` (link em Ferramentas: "Teste: modelos do Drive (Gemini)"). O usuário informa a pasta de modelos e um resumo do pedido; a extensão pergunta ao **Gemini** (logado, via `perguntarNaIa` novo em `ia-externa-cliente.js`, sem PDF) pelos 3 modelos mais parecidos (JSON, "não invente"); **confere cada link** (id do arquivo) e lê o texto com a sessão do próprio usuário (Google Docs: exportar txt; .docx: descompactador do Chrome; PDF: só confere que abre); mostra 3 cartões com % simples e o 👁; botão "Copiar relatório do teste" (sem os textos). Nada é enviado ao Studio.
+- Permissão opcional pedida por clique: Gemini + drive.google.com + googleusercontent. Teste automático com Gemini/fetch simulados: `tests/e2e_drive_poc.py` (OK). **Falta provar no Drive real** (Gemini com a extensão do Drive ligada, pasta e arquivos reais).

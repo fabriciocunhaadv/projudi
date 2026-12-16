@@ -143,3 +143,34 @@ export async function capturarDaAba(id, { processo = "", conversaUrl = "", aoAnd
     }
   } catch (e) { return { ok: false, erro: String(e.message || e), semRetry: !!e.semRetry }; }
 }
+
+/** Pergunta de TEXTO (sem PDF) na aba de uma IA de site (hoje: prova de conceito dos modelos do Drive pelo Gemini). Abre conversa nova, escreve, envia, espera a resposta e a devolve.
+ *  Devolve { ok, texto, conversaUrl } ou { ok:false, erro, sessao? }. A aba fecha se deu certo; em erro fica aberta para olhar. */
+export async function perguntarNaIa(id, texto, { aoAndamento = () => {}, fechar = true } = {}) {
+  const s = SITES_IA[id];
+  try {
+    aoAndamento(`abrindo ${s.nome}…`);
+    const aba = await abaDaIa(id, true);
+    let diag = await msg(aba, { acao: "ia-diagnosticar" });
+    for (let i = 0; i < 17 && diag.logado && !diag.bloqueio && !diag.compositor; i++) { aoAndamento(`aguardando a tela do ${s.nome} carregar…`); await dorme(1500); diag = await msg(aba, { acao: "ia-diagnosticar" }); }
+    if (!diag.logado) return { ok: false, sessao: true, erro: `${s.nome} pediu login: entre na conta na aba dele` };
+    if (diag.bloqueio) return { ok: false, sessao: true, erro: `${s.nome} pediu verificação humana (captcha): resolva na aba dele` };
+    if (!diag.compositor) return { ok: false, erro: `não achei a caixa de mensagem do ${s.nome} (tela mudou?). Campos vistos: ${(diag.campos || []).join(", ") || "nenhum"}` };
+    aoAndamento("escrevendo a pergunta…");
+    await msg(aba, { acao: "ia-escrever", texto });
+    aoAndamento("enviada; esperando a resposta…");
+    await msg(aba, { acao: "ia-enviar" });
+    const t0 = Date.now();
+    for (;;) {
+      try {
+        const r = await msg(aba, { acao: "ia-esperar", ms: 90000, estavelMs: 5000 });
+        const conversaUrl = (await chrome.tabs.get(aba.id).catch(() => null))?.url || "";
+        if (fechar) chrome.tabs.remove(aba.id).catch(() => {});
+        return { ok: true, texto: String(r.texto || ""), conversaUrl };
+      } catch (e) {
+        if (!/tempo limite|Receiving end|message channel|não terminou de responder/i.test(e.message) || Date.now() - t0 > 10 * 60000) throw e;
+        aoAndamento(`${s.nome} ainda respondendo… (${Math.round((Date.now() - t0) / 1000)} s)`);
+      }
+    }
+  } catch (e) { return { ok: false, erro: String(e.message || e) }; }
+}

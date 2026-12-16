@@ -1,0 +1,17 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Teste: modelos do Drive pelo Gemini — Conclusões Projudi</title>
+<link rel="stylesheet" href="tema.css"><link rel="stylesheet" href="tema-holo.css"><script src="tema-holo.js"></script>
+<style>body{font:14px system-ui,sans-serif;padding:16px 24px;max-width:860px;color:#222}h1{font-size:18px}.dica{color:#666;font-size:12px}label{display:block;font-weight:700;margin:10px 0 4px}input,textarea{width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid #bbb;box-sizing:border-box}textarea{min-height:90px}
+button{font:inherit;font-weight:700;padding:8px 14px;border-radius:8px;border:0;background:#2563eb;color:#fff;cursor:pointer;margin:8px 6px 0 0}button.sec{background:#64748b}button:disabled{opacity:.5}
+#log{font:12px ui-monospace,monospace;background:#0f172a;color:#cbd5e1;border-radius:8px;padding:10px;margin:12px 0;white-space:pre-wrap;max-height:200px;overflow:auto}
+.card{border:2px solid #cbd5e1;border-radius:12px;padding:10px 12px;margin:10px 0}.card.ok{border-color:#0f766e;background:#f0fdfa}.card.ruim{border-color:#fca5a5;background:#fff1f2}.card b{display:block}.pc{float:right;font-weight:800;color:#0f766e}
+.tag{font-size:11px;font-weight:800;border-radius:99px;padding:1px 8px;margin-right:4px}.g{background:#dcfce7;color:#166534}.r{background:#ffe4e6;color:#be123c}.a{background:#fef3c7;color:#92400e}
+dialog{max-width:760px;width:92vw;border-radius:12px;border:1px solid #888}dialog pre{white-space:pre-wrap;font:13px Georgia,serif;max-height:60vh;overflow:auto}
+@media (prefers-color-scheme:dark){body{background:#1c1d21;color:#e6e6e6}.dica{color:#aaa}input,textarea{background:#2a2b30;color:#eee;border-color:#555}.card{background:#26272c}.card.ok{background:#12302d}dialog{background:#26272c;color:#eee}}</style></head>
+<body><h1>Teste: achar modelos no seu Drive pelo Gemini <small class="dica">(prova de conceito)</small></h1>
+<p class="dica">O Gemini (já logado no seu Chrome) procura na pasta de modelos do seu Drive, pelo nome e pelo conteúdo, os 3 mais parecidos com o pedido. A extensão confere se cada arquivo abre de verdade e lê o texto com a sua sessão do Google. Nada vai para o Studio nesta prova.</p>
+<label for="pasta">Pasta de modelos no Drive (nome ou link)</label><input id="pasta" placeholder="Ex.: Modelos do Gabinete">
+<label for="resumo">Resumo do pedido (sem nomes nem CPF)</label><textarea id="resumo">Execução de cédula de crédito bancário. Bloqueio de valores via SISBAJUD. O executado alega impenhorabilidade de poupança até 40 salários mínimos, mas os extratos mostram movimentação diária de conta corrente. Decisão sobre a impugnação à penhora.</textarea>
+<button id="btnAut" class="sec">1) Autorizar Gemini e Drive</button><button id="btnIr">2) Procurar no Drive pelo Gemini</button><button id="btnCopiar" class="sec" hidden>Copiar relatório do teste</button>
+<div id="log" hidden></div><div id="res"></div><details id="bruto" hidden><summary>Resposta bruta do Gemini</summary><pre id="brutoTxt" style="white-space:pre-wrap"></pre></details>
+<dialog id="dlg"><b id="dlgT"></b><pre id="dlgP"></pre><button id="dlgX" class="sec">Fechar</button></dialog>
+<script type="module" src="drive-poc.js"></script></body></html>
