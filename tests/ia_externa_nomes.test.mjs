@@ -14,3 +14,5 @@ const rx = new RegExp(regexDoProcesso("5634346-27.2025.8.09.0166"), "i");
 ok(["5634346-27.2025.8.09.0166", "5634346.27", "563434627", "Processo 5634346 27 – Ana", "5634346-27"].every((t) => rx.test(t)), "o padrão acha o número escrito de vários jeitos");
 ok(!rx.test("5634346-28") && !rx.test("1234567-27") && regexDoProcesso("123") === "", "e não confunde com outro processo; sem número completo não há padrão");
 console.log("TUDO OK", n);
+// Assistente do Gabinete: o pedido já define o formato (blocos), então a IA não é mandada responder "só com a minuta"
+{ const a = montarMensagem("Seja o assistente.\n===FATOS===\nx\n===MINUTA===\ny", "5634346-27.2025.8.09.0166"); ok(/cinco marcadores/.test(a) && !/SOMENTE com a minuta pronta/.test(a), "pedido do Assistente: responder no formato dos marcadores"); ok(/SOMENTE com a minuta pronta/.test(montarMensagem("Faça a decisão.", "5634346-27.2025.8.09.0166")), "prompt comum: continua pedindo só a minuta"); }

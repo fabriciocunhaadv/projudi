@@ -17,6 +17,8 @@ export const pedirPermissao = (id) => chrome.permissions.request({ origins: SITE
 export function montarMensagem(promptTexto, processo, partes = "") {
   // a PRIMEIRA linha leva o número do processo e as partes: é ela que dá nome à conversa na IA (e permite achar a conversa depois, no histórico)
   const cab = processo ? `PROCESSO ${processo}${partes ? " – " + partes : ""}\n\n` : "";
+  // ASSISTENTE DO GABINETE: o pedido já define o formato da resposta (blocos ===FATOS=== … ===MINUTA===): a IA NÃO deve responder "só com a minuta"
+  if (/={3}\s*MINUTA\s*={3}/.test(String(promptTexto))) return `${cab}${String(promptTexto).trim()}\n\n---\nOs autos do processo ${processo || ""} estão no PDF anexado a esta mensagem (texto já reconhecido por OCR). Leia o PDF inteiro e responda exatamente no formato pedido acima, com os cinco marcadores.`.trim();
   return `${cab}${String(promptTexto).trim()}\n\n---\nOs autos do processo ${processo || ""} estão no PDF anexado a esta mensagem (texto já reconhecido por OCR). Leia o PDF inteiro e responda SOMENTE com a minuta pronta, sem comentários antes ou depois.`.trim();
 }
 
