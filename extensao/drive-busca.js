@@ -10,7 +10,7 @@ const fim = async (o) => { await chrome.storage.local.set({ ["drive_res_" + id]:
 // window.__perguntarTeste: só para o teste automático
 (async () => {
   const k = "drive_req_" + id, req = (await chrome.storage.local.get(k))[k];
-  if (!id || !req?.resumo) return fim({ ok: false, erro: "pedido de busca inválido ou expirado" });
+  if (!id || (!req?.resumo && !req?.onde)) return fim({ ok: false, erro: "pedido de busca inválido ou expirado" });
   const tem = async () => (await temPermissao("gemini")) && (await chrome.permissions.contains({ origins: ORIGENS }));
   if (!(await tem())) {
     prog("Aguardando você autorizar o Gemini e o Drive nesta aba…");
@@ -19,6 +19,6 @@ const fim = async (o) => { await chrome.storage.local.set({ ["drive_res_" + id]:
     await new Promise((ok) => { $("btnAutorizar").onclick = async () => { try { if (await chrome.permissions.request({ origins: ORIGENS })) ok(); else falar("Autorização negada. Sem ela não dá para procurar no Drive.", true); } catch (e) { falar("Não consegui pedir a autorização: " + e.message, true); } }; });
     $("auth").hidden = true;
   }
-  try { const r = await buscarNoDrive({ pasta: String(req.pasta).slice(0, 300), resumo: String(req.resumo).slice(0, 1500), aoAndamento: prog, perguntar: window.__perguntarTeste }); await fim(r); falar(r.ok ? "Pronto. Pode fechar esta aba." : r.erro, !r.ok); }
+  try { const r = await buscarNoDrive({ pasta: String(req.pasta || "").slice(0, 300), resumo: String(req.resumo || "").slice(0, 1500), onde: req.onde || null, aoAndamento: prog, perguntar: window.__perguntarTeste }); await fim(r); falar(r.ok ? "Pronto. Pode fechar esta aba." : r.erro, !r.ok); }
   catch (e) { await fim({ ok: false, erro: String(e?.message || e) }); falar(String(e?.message || e), true); }
 })();

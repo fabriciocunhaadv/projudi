@@ -433,7 +433,7 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
   if (m?.acao === "drive-buscar") {       // Studio → extensão: "buscar modelos no Drive pelo Gemini" (aba drive-busca.html; andamento em "drive_prog_<id>", resultado em "drive_res_<id>")
     const id = String(m.reqId || "").replace(/[^\w-]/g, "").slice(0, 60);
     if (!id) { responder({ ok: false, erro: "pedido sem identificação" }); return false; }
-    chrome.storage.local.set({ ["drive_req_" + id]: { pasta: String(m.pasta || "").slice(0, 300), resumo: String(m.resumo || "").slice(0, 1500) } })
+    chrome.storage.local.set({ ["drive_req_" + id]: { pasta: String(m.pasta || "").slice(0, 300), resumo: String(m.resumo || "").slice(0, 1500), onde: m.onde && typeof m.onde === "object" ? { tipo: String(m.onde.tipo || "").slice(0, 20), valor: String(m.onde.valor || "").slice(0, 400) } : null } })
       .then(() => chrome.tabs.create({ url: chrome.runtime.getURL("drive-busca.html?id=" + id), active: false }))
       .then((aba) => { chrome.tabs.update(aba.id, { autoDiscardable: false }).catch(() => {}); responder({ ok: true }); }, (e) => responder({ ok: false, erro: String(e?.message || e) }));
     return true;

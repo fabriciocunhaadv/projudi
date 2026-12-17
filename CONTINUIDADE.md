@@ -833,3 +833,7 @@ Busca de modelos no Drive pelo Gemini para o Assistente do Gabinete: `drive-gemi
 ## 5.9.42 (17/12/2026) — PDF do Drive lido (texto e OCR)
 - `drive-pdf.js` (novo): `textoDePdfDoDrive(bytes)` lê o texto do PDF com o pdf.js da extensão (`pdf-texto.js`); PDF escaneado (sem texto) → OCR (`fazerOcr`, escala 2) até 12 páginas; acima disso, ou se o OCR não achar texto, devolve `semTexto` explicando. `lerDoDrive` (drive-gemini.js) chama por import dinâmico (em Node/testes sem página da extensão só confere a abertura). `drive-busca.html` passou a carregar `vendor/pdf-lib.min.js` e `vendor/tesseract.min.js` (o OCR precisa delas). Formato "PDF (OCR)" quando veio por OCR.
 - Usado pelo botão "Modelo do Drive" do Studio (ver CONTINUIDADE do Studio). Testes: `tests/e2e_drive_pdf.py` (PDF com texto, PDF quebrado, PDF escaneado por OCR).
+
+## 5.9.43 (17/12/2026) — Drive: campo "Onde procurar" (pasta, arquivo ou nome)
+- `drive-gemini.js`: `sanearOnde` (tipos `pasta-link|arquivo-link|nome`; só links drive/docs.google.com); `montarPergunta(..., onde)` manda o Gemini procurar SÓ na pasta do link ou só em itens com aquele nome; `arquivo-link` pula o Gemini e lê direto com `lerDoDrive`.
+- `drive-busca.js`, `background.js`, `studio-base.js` repassam `onde`. Teste: `tests/e2e_drive_onde.py`. Aguardando "pode publicar" (extensão: depois enviar à loja).

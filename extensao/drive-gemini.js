@@ -70,13 +70,33 @@ export async function lerDoDrive({ id, tipo, aoAndamento = () => {} }) {
 
 /** Sem pasta (vazio ou "Meu Drive"): procura em TODO o Drive de quem está logado no Chrome (o mesmo endereço, drive.google.com, serve para todos: cada um entra com o próprio e-mail). */
 export const driveInteiro = (pasta) => { const p = String(pasta || "").trim(); return !p || /^meu\s+drive$/i.test(p); };
-export const montarPergunta = (pasta, resumo) => `Use minha extensão do Google Drive. Procure ${driveInteiro(pasta) ? "em TODO o meu Google Drive (Meu Drive e compartilhados comigo)" : `SOMENTE na pasta "${pasta}" do meu Drive (e nas subpastas dela)`}, pelo NOME e pelo CONTEÚDO dos arquivos, os 3 modelos de decisão, despacho ou sentença mais parecidos com o pedido abaixo.\n\nPEDIDO: ${resumo}\n\nResponda SOMENTE com um JSON, sem nenhum texto antes ou depois, neste formato: [{"nome":"nome do arquivo","link":"link do arquivo no Drive","pasta":"pasta onde está","motivo":"uma frase dizendo por que é parecido"}]. Se não achar nada, responda []. Não invente arquivos nem links: liste só o que você realmente encontrou no meu Drive.`;
+export const montarPergunta = (pasta, resumo, onde = null) => {
+  const lugar = onde && onde.tipo === "pasta-link" ? `SOMENTE dentro da pasta do Drive deste link: ${onde.valor} (e das subpastas dela)`
+    : onde && onde.tipo === "nome" ? `SOMENTE nos itens do meu Drive cujo NOME combine com "${onde.valor}" (se for uma pasta, procure dentro dela e das subpastas; se for um arquivo, use-o)`
+    : driveInteiro(pasta) ? "em TODO o meu Google Drive (Meu Drive e compartilhados comigo)" : `SOMENTE na pasta "${pasta}" do meu Drive (e nas subpastas dela)`;
+  return `Use minha extensão do Google Drive. Procure ${lugar}, pelo NOME e pelo CONTEÚDO dos arquivos, os 3 modelos de decisão, despacho ou sentença mais parecidos com o pedido abaixo.\n\nPEDIDO: ${resumo}\n\nResponda SOMENTE com um JSON, sem nenhum texto antes ou depois, neste formato: [{"nome":"nome do arquivo","link":"link do arquivo no Drive","pasta":"pasta onde está","motivo":"uma frase dizendo por que é parecido"}]. Se não achar nada, responda []. Não invente arquivos nem links: liste só o que você realmente encontrou no meu Drive.`;
+};
+/** Valida o "onde procurar" que o Studio manda: { tipo: "pasta-link"|"arquivo-link"|"nome", valor }. Devolve null se não servir. */
+export function sanearOnde(o) {
+  if (!o || typeof o !== "object") return null; const valor = String(o.valor || "").trim().slice(0, 400); if (!valor) return null;
+  if (o.tipo === "nome") return { tipo: "nome", valor };
+  if (o.tipo === "pasta-link" && /^https:\/\/(drive|docs)\.google\.com\//.test(valor)) return { tipo: "pasta-link", valor };
+  if (o.tipo === "arquivo-link" && /^https:\/\/(drive|docs)\.google\.com\//.test(valor) && idDoLink(valor)) return { tipo: "arquivo-link", valor };
+  return null;
+}
 
 
 /** Pergunta ao Gemini e confere os arquivos. `perguntar` existe para teste. Devolve { ok, erro, itens:[{n,nome,pasta,motivo,link,verificado,erro,formato,tamanho,semTexto,texto,semelhanca}], ms }. */
-export async function buscarNoDrive({ pasta, resumo, aoAndamento = () => {}, perguntar = perguntarNaIa }) {
-  const ini = Date.now(); aoAndamento("Perguntando ao Gemini…");
-  const r = await perguntar("gemini", montarPergunta(pasta, resumo), { aoAndamento, fechar: false });
+export async function buscarNoDrive({ pasta, resumo, onde = null, aoAndamento = () => {}, perguntar = perguntarNaIa }) {
+  const ini = Date.now(); onde = sanearOnde(onde);
+  if (onde && onde.tipo === "arquivo-link") {      // arquivo específico: sem Gemini; a extensão abre e lê esse arquivo com a sessão da pessoa
+    aoAndamento("Abrindo o arquivo que você indicou…"); const id = idDoLink(onde.valor);
+    const f = await lerDoDrive({ ...id, aoAndamento: (t) => aoAndamento("Arquivo indicado · " + t) });
+    const it = { n: 1, nome: "Arquivo que você indicou", pasta: "link informado", motivo: "Você indicou este arquivo", link: onde.valor, verificado: !!f.ok, erro: f.erro || "", formato: f.formato || "", tamanho: f.tamanho || 0, semTexto: f.semTexto || "", texto: (f.texto || "").slice(0, 150000), semelhanca: f.ok && f.texto && resumo ? semelhanca(resumo, f.texto) : null };
+    return { ok: true, itens: [it], ms: Date.now() - ini, aviso: f.ok ? "" : "Não consegui abrir o arquivo indicado." };
+  }
+  aoAndamento(onde ? "Perguntando ao Gemini (só no lugar que você indicou)…" : "Perguntando ao Gemini…");
+  const r = await perguntar("gemini", montarPergunta(pasta, resumo, onde), { aoAndamento, fechar: false });
   if (!r.ok) return { ok: false, erro: r.erro || "o Gemini não respondeu", sessao: !!r.sessao, ms: Date.now() - ini, bruto: "" };
   const lista = extrairJson(r.texto);
   if (!lista) return { ok: false, erro: "A resposta do Gemini não veio em JSON. Tente de novo.", ms: Date.now() - ini, bruto: String(r.texto || "").slice(0, 2000) };
