@@ -1071,7 +1071,7 @@
       const ouvir = (mud, area) => { if (area === "local" && mud[chave]?.newValue) terminar(mud[chave].newValue); };
       function terminar(o) { if (fim) return; fim = true; clearTimeout(t0); try { chrome.storage.onChanged.removeListener(ouvir); chrome.storage.local.remove(chave); } catch (e) { /* extensão recarregada */ } resp({ tipo: "fim", ok: !!o.ok, erro: o.erro || "", jaNaFila: !!o.jaNaFila, opcoes: Array.isArray(o.opcoes) ? o.opcoes.slice(0, 500).map((x) => String(x).slice(0, 300)) : undefined }); }
       chrome.storage.onChanged.addListener(ouvir);
-      chrome.runtime.sendMessage({ acao: "agaia-esteira-enviar", fase: d.fase, reqId: d.reqId, processo: String(d.processo || ""), prompt: String(d.prompt || ""), serventia: String(d.serventia || ""), serventiaUrl: typeof d.serventiaUrl === "string" ? d.serventiaUrl : "" }, (r) => {
+      chrome.runtime.sendMessage({ acao: "agaia-esteira-enviar", fase: d.fase, reqId: d.reqId, processo: String(d.processo || ""), prompt: String(d.prompt || ""), serventia: String(d.serventia || ""), serventiaUrl: typeof d.serventiaUrl === "string" ? d.serventiaUrl : "", exato: d.exato === true }, (r) => {
         if (chrome.runtime.lastError || !r?.ok) terminar({ ok: false, erro: String(chrome.runtime.lastError?.message || r?.erro || "a extensão não respondeu") });
       });
     } catch (e) { resp({ tipo: "fim", ok: false, erro: String(e?.message || e) }); }

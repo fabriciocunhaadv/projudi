@@ -1,7 +1,7 @@
 // BUSCAR MODELOS NO DRIVE PELO GEMINI (sem tela): o Gemini do próprio usuário (logado no Chrome) acha, na pasta de modelos do Drive dele, os 3 mais parecidos com um resumo; a extensão CONFERE cada link
 // (o arquivo abre?) e lê o texto com a sessão do usuário (Google Docs: exportar txt; .docx: descompactador do Chrome; PDF: só confere que abre). Usado pela página de teste (drive-poc) e pela busca do Studio (drive-busca).
 import { perguntarNaIa } from "./ia-externa-cliente.js";
-export const ORIGENS = ["https://gemini.google.com/*", "https://drive.google.com/*", "https://*.googleusercontent.com/*"];
+export const ORIGENS = ["https://gemini.google.com/*", "https://drive.google.com/*", "https://drive.usercontent.google.com/*", "https://*.googleusercontent.com/*"];      // arquivos (PDF, .docx) do Drive baixam por drive.usercontent.google.com
 /** id do arquivo a partir de um link do Drive/Docs. */
 export function idDoLink(url) {
   const u = String(url || ""); let m;
@@ -62,7 +62,7 @@ export async function lerDoDrive({ id, tipo }) {
     if (/wordprocessingml|officedocument/i.test(ct) || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return { ok: true, formato: ".docx", texto: await textoDeDocx(bytes), tamanho: bytes.length };
     if (/pdf/i.test(ct) || String.fromCharCode(...bytes.subarray(0, 4)) === "%PDF") return { ok: true, formato: "PDF", texto: "", tamanho: bytes.length, semTexto: "PDF: a leitura do texto entra na fase seguinte (o arquivo abre, só não foi lido aqui)." };
     return { ok: true, formato: ct || "arquivo", texto: new TextDecoder().decode(bytes.subarray(0, 200000)), tamanho: bytes.length };
-  } catch (e) { return { ok: false, erro: String(e.message || e) }; }
+  } catch (e) { const t = String(e.message || e); return { ok: false, erro: /failed to fetch|networkerror|load failed/i.test(t) ? "o Drive não deixou a extensão abrir este arquivo (confira se você tem permissão de leitura nele; se a extensão pedir autorização do Drive, autorize)" : t }; }
 }
 
 /** Sem pasta (vazio ou "Meu Drive"): procura em TODO o Drive de quem está logado no Chrome (o mesmo endereço, drive.google.com, serve para todos: cada um entra com o próprio e-mail). */

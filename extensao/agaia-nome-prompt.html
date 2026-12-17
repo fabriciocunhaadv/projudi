@@ -1,0 +1,13 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Nome do prompt no Agaia — Conclusões Projudi</title>
+<link rel="stylesheet" href="tema.css">
+<link rel="stylesheet" href="tema-holo.css">
+<script src="tema-holo.js"></script>
+<style>body{font:14px system-ui,sans-serif;padding:16px 20px;max-width:560px;color:#222}h1{font-size:17px;margin:0 0 6px}.dica{color:#666;font-size:12px}.caixa{border:1px solid #9bb6d6;border-radius:10px;padding:10px;margin:10px 0}button{font:inherit;font-weight:700;padding:8px 14px;border-radius:8px;border:0;background:#0b3d7a;color:#fff;cursor:pointer}button.s{background:#e6edf6;color:#12263f;border:1px solid #c5d6ec}button:disabled{opacity:.5;cursor:not-allowed}input[type=text],select{width:100%;box-sizing:border-box;padding:8px;border:1px solid #9bb6d6;border-radius:8px;font:inherit;margin:6px 0}.linha{display:flex;gap:8px;flex-wrap:wrap}b.n{color:#0b3d7a}</style></head>
+<body><h1>Não encontrei este prompt no Agaia</h1>
+<p id="msg"></p>
+<div class="caixa" id="mesmo" hidden><p id="mesmoTxt"></p><div class="linha"><button id="btnMesmo" type="button">Usar o mesmo nome</button></div></div>
+<div class="caixa" id="lista" hidden><p>Escolher um da lista do Agaia:</p><select id="sel"></select><div class="linha"><button id="btnLista" type="button" class="s">Usar o escolhido</button></div></div>
+<div class="caixa"><p>Escrever o nome do seu prompt, exatamente como está no Agaia:</p><input id="nome" type="text" placeholder="Nome do prompt no Agaia" autocomplete="off"><div class="linha"><button id="btnNome" type="button" disabled>Usar este nome</button></div></div>
+<div class="linha"><button id="btnPular" type="button" class="s">Pular este processo</button></div>
+<p class="dica">Vou lembrar o nome: das próximas vezes que você mandar este prompt do Studio ao Agaia, uso o mesmo sem perguntar (só pergunto de novo se ele deixar de existir lá).</p>
+<script type="module" src="agaia-nome-prompt.js"></script></body></html>

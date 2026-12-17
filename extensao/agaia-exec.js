@@ -85,9 +85,17 @@
     if (p) return { op: p.ref, aproximado: `prompt “${alvo}” não cadastrado no Agaia: usado o parecido “${p.texto.trim()}”` };
     return null;
   }
-  function escolherPrompt(alvo) {
+  /** exato = pedido do Studio (Assistente / “Analisar com o Agaia”): o prompt tem de estar no Agaia com ESTE nome; sem ele, NÃO escolhe um parecido: devolve a lista para a extensão perguntar o nome certo à pessoa. */
+  function escolherPrompt(alvo, exato) {
     const sel = selectPrompt(); if (!sel) return { erro: "não achei a lista de prompts do Agaia" };
     if (!alvo) return { erro: "serventia sem prompt definido na extensão" };
+    if (exato) {
+      const ops = [...sel.options].filter((o) => o.value && !/selecione/i.test(o.text)), t = sem(alvo), op = ops.find((o) => sem(o.text) === t);
+      if (!op) return { erro: `o prompt “${alvo}” não está cadastrado no Agaia`, naoAchou: true, opcoes: ops.map((o) => o.text.trim()).slice(0, 500) };
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(sel, op.value);
+      sel.dispatchEvent(new Event("input", { bubbles: true })); sel.dispatchEvent(new Event("change", { bubbles: true }));
+      return { ok: true, aproximado: "", escolhido: op.text.trim() };
+    }
     const r = melhorOpcao(sel, alvo); if (!r) return { erro: `não achei no Agaia um prompt parecido com “${alvo}”` };
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(sel, r.op.value);
     sel.dispatchEvent(new Event("input", { bubbles: true })); sel.dispatchEvent(new Event("change", { bubbles: true }));
@@ -124,8 +132,8 @@
       const campo = campoProcesso();
       if (campo && (!campo.value || p.seeu) && p.numero) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(campo, p.numero); campo.dispatchEvent(new Event("input", { bubbles: true })); campo.dispatchEvent(new Event("change", { bubbles: true })); }
       prog("escolhendo o prompt");
-      const pr = escolherPrompt(p.prompt);
-      if (pr.erro) return falha(pr.erro);
+      const pr = escolherPrompt(p.prompt, p.exato === true);
+      if (pr.erro) return falha(pr.erro, pr.naoAchou ? { promptNaoEncontrado: true, opcoes: pr.opcoes } : {});
       await dorme(400);
       if (p.modoPdf) {
         // entrada: PDF do processo (baixado do Projudi pela extensão); a declaração e a caixa de concordância são do usuário, aceitas antes na esteira

@@ -72,6 +72,12 @@ async function enviarPdfAoAgaia(tabId, bytes) {
   }
   return id;
 }
+// Nomes que a pessoa escreveu para os prompts do Studio no Agaia (o Agaia tem os prompts DELE, com o nome que ela cadastrou lá). Guardado no navegador.
+const ALIAS_K = "agaia_alias_prompts", semAc = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+export async function lerAliasAgaia() { const v = (await chrome.storage.local.get(ALIAS_K))[ALIAS_K]; return { mapa: v?.mapa && typeof v.mapa === "object" ? v.mapa : {}, ultimo: String(v?.ultimo || "") }; }
+export async function aliasDoPrompt(promptStudio) { return (await lerAliasAgaia()).mapa[semAc(promptStudio)] || ""; }
+export async function guardarAliasAgaia(promptStudio, nomeNoAgaia) { const a = await lerAliasAgaia(), nome = String(nomeNoAgaia || "").trim().slice(0, 300); if (!nome) return; a.mapa[semAc(promptStudio)] = nome; a.ultimo = nome; await chrome.storage.local.set({ [ALIAS_K]: a }); }
+export async function esquecerAliasAgaia(promptStudio) { const a = await lerAliasAgaia(); delete a.mapa[semAc(promptStudio)]; await chrome.storage.local.set({ [ALIAS_K]: a }); }
 export async function executarNoAgaia(item, { aoAndamento = () => {}, limiteMs = 25 * 60000, aindaValido = async () => true, aoIniciar = () => {}, pdf = null, aceiteSigilo = false, seeu = false } = {}) {
   const numero = seeu ? numeroSeeu(item.processo) : numeroAgaia(item.processo);
   if (!numero) return { ok: false, erro: seeu ? `o número ${item.processo} não tem os 20 dígitos do padrão CNJ; o Agaia (área SEEU) pede o número completo, sem formatação` : `o número ${item.processo} não tem o ano; o Agaia só abre o processo com o número completo (ex.: 5285460-70.2025.8.09.0166)` };
@@ -90,7 +96,7 @@ export async function executarNoAgaia(item, { aoAndamento = () => {}, limiteMs =
   let r;
   let arquivoId = "";
   if (pdf?.bytes) { try { aoAndamento("enviando o PDF do processo ao Agaia"); arquivoId = await enviarPdfAoAgaia(aba.id, pdf.bytes); } catch (e) { return { ok: false, erro: "não consegui entregar o PDF ao Agaia (" + e.message + ")" }; } }
-  try { r = await chrome.tabs.sendMessage(aba.id, { acao: "agaia-executar", reqId, numero, prompt: item.prompt || "", limiteMs, modoPdf: !!arquivoId, arquivoId, pdfNome: pdf?.nome || "processo.pdf", aceiteSigilo: !!aceiteSigilo, seeu: !!seeu }); }
+  try { r = await chrome.tabs.sendMessage(aba.id, { acao: "agaia-executar", reqId, numero, prompt: item.promptExato ? ((await aliasDoPrompt(item.prompt)) || item.prompt || "") : (item.prompt || ""), exato: !!item.promptExato, limiteMs, modoPdf: !!arquivoId, arquivoId, pdfNome: pdf?.nome || "processo.pdf", aceiteSigilo: !!aceiteSigilo, seeu: !!seeu }); }
   catch (e) { return { ok: false, erro: "o Agaia não recebeu o pedido (" + e.message + ")" }; }
   if (!r?.ok) return { ok: false, erro: r?.erro || "o Agaia não confirmou o pedido" };
   aoIniciar({ reqId, tabId: aba.id });

@@ -6,7 +6,8 @@ import { chaveDoProcesso } from "./midias-projudi.js";
 instalarSaude("esteira");
 import { analisarNoStudio, lerMinutaAtual, consultarGigantes, cadastrarNoStudio, lerPromptDoStudio, sentencaComVideoNoStudio } from "./studio-cliente.js";
 import { executarNaIa, capturarDaAba, SITES_IA, temPermissao, pedirPermissao } from "./ia-externa-cliente.js";
-import { executarNoAgaia, retomarExecucao } from "./agaia-cliente.js";
+import { executarNoAgaia, retomarExecucao, guardarAliasAgaia } from "./agaia-cliente.js";
+import { perguntarNomeDoPrompt } from "./agaia-nome.js";
 import { criarDocumento, abrirLadoALado, lerDocumento, tipoDaMinuta, nomeDoc } from "./docs-api.js";
 import { paragrafosDeHtml } from "./docs-core.js";
 import { textoDoPdf } from "./pdf-texto.js";
@@ -76,6 +77,13 @@ async function analisarNoAgaia(it, valida) {
   // a esteira recarregou ou o computador voltou no meio: se a execução anterior terminou (ou ainda roda) na aba do Agaia, aproveita em vez de rodar de novo
   let r = it.agaiaPedido ? await retomarExecucao(it.agaiaPedido, opcoes).catch(() => null) : null;
   if (!r) r = await executarNoAgaia(it, { ...opcoes, aoIniciar: (ped) => atualizar(it.id, { agaiaPedido: ped }) }).catch((err) => ({ ok: false, erro: String(err.message || err) }));
+  // prompt do Studio sem o mesmo nome no Agaia: a janelinha pergunta o nome certo (e lembra); até 3 tentativas, sem sair da vez na fila
+  for (let k = 0; k < 3 && r && !r.ok && r.promptNaoEncontrado && it.promptExato && (await valida()); k++) {
+    const resp = await perguntarNomeDoPrompt(it.prompt, r.opcoes, (t) => atualizar(it.id, { aviso: t }));
+    if (!resp.nome) { await atualizar(it.id, { estado: "erro", erro: resp.expirou ? "Agaia: ninguém respondeu o nome do prompt a tempo." : "Agaia: você pulou este processo (o prompt “" + it.prompt + "” não existe no Agaia).", agaiaPedido: null, aviso: "Pulado: o prompt não está cadastrado no Agaia." }); return; }
+    await guardarAliasAgaia(it.prompt, resp.nome); await atualizar(it.id, { aviso: "Agaia: tentando de novo com o nome “" + resp.nome + "”…" });
+    r = await executarNoAgaia(it, { ...opcoes, aoIniciar: (ped) => atualizar(it.id, { agaiaPedido: ped }) }).catch((err) => ({ ok: false, erro: String(err.message || err) }));
+  }
   if (!(await valida()) || r.cancelado) return;
   if (!r.ok) {
     if (r.sessao) { pausaAte = Date.now() + 3 * 60000; await atualizar(it.id, { estado: "aguardando", erro: "", agaiaPedido: null, aviso: "O Agaia pediu login: entre no Agaia; a fila retoma em 3 minutos." }); return; }

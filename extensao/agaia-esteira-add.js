@@ -17,7 +17,7 @@ const ATIVOS = ["aguardando", "analisando", "pausado"];
     const jaNaFila = (await todos()).some((i) => i.modo === "agaia" && ATIVOS.includes(i.estado) && String(i.processo).replace(/\D/g, "").slice(0, 13) === k);
     if (jaNaFila) res = { ok: true, jaNaFila: true };
     else {
-      await enfileirar({ processo, url: "", urlPre: "", serventia: String(req.serventia || ""), serventiaUrl: String(req.serventiaUrl || ""), prompt: String(req.prompt || ""), modo: "agaia", pdfNome: "(Agaia — sem PDF)", classificador: "Studio", origemStudio: true }, new Uint8Array([0]));
+      await enfileirar({ processo, url: "", urlPre: "", serventia: String(req.serventia || ""), serventiaUrl: String(req.serventiaUrl || ""), prompt: String(req.prompt || ""), promptExato: req.exato === true, modo: "agaia", pdfNome: "(Agaia — sem PDF)", classificador: "Studio", origemStudio: true }, new Uint8Array([0]));
       try { await chrome.runtime.sendMessage({ acao: "esteira-abrir" }); } catch { /* a esteira abre pelo link */ }
       res = { ok: true, jaNaFila: false };
     }
