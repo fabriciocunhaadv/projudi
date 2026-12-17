@@ -837,3 +837,6 @@ Busca de modelos no Drive pelo Gemini para o Assistente do Gabinete: `drive-gemi
 ## 5.9.43 (17/12/2026) — Drive: campo "Onde procurar" (pasta, arquivo ou nome)
 - `drive-gemini.js`: `sanearOnde` (tipos `pasta-link|arquivo-link|nome`; só links drive/docs.google.com); `montarPergunta(..., onde)` manda o Gemini procurar SÓ na pasta do link ou só em itens com aquele nome; `arquivo-link` pula o Gemini e lê direto com `lerDoDrive`.
 - `drive-busca.js`, `background.js`, `studio-base.js` repassam `onde`. Teste: `tests/e2e_drive_onde.py`. Aguardando "pode publicar" (extensão: depois enviar à loja).
+
+## 5.9.44 (17/12/2026) — Drive: aceita link de pesquisa e links gerais
+- `termoDaPesquisa`, tipo `pesquisa-link` em `sanearOnde`/`montarPergunta`; `idDoLink` aceita `/u/0/`. Teste: `tests/e2e_drive_onde.py`.

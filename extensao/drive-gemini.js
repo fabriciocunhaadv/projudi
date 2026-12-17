@@ -5,7 +5,7 @@ export const ORIGENS = ["https://gemini.google.com/*", "https://drive.google.com
 /** id do arquivo a partir de um link do Drive/Docs. */
 export function idDoLink(url) {
   const u = String(url || ""); let m;
-  if ((m = u.match(/\/(?:document|spreadsheets|presentation|file)\/d\/([\w-]{15,})/))) return { id: m[1], tipo: /\/document\//.test(u) ? "doc" : "arquivo" };
+  if ((m = u.match(/\/(?:document|spreadsheets|presentation|file)\/(?:u\/\d+\/)?d\/([\w-]{15,})/))) return { id: m[1], tipo: /\/document\//.test(u) ? "doc" : "arquivo" };
   if ((m = u.match(/[?&]id=([\w-]{15,})/))) return { id: m[1], tipo: "arquivo" };
   return null;
 }
@@ -70,17 +70,21 @@ export async function lerDoDrive({ id, tipo, aoAndamento = () => {} }) {
 
 /** Sem pasta (vazio ou "Meu Drive"): procura em TODO o Drive de quem está logado no Chrome (o mesmo endereço, drive.google.com, serve para todos: cada um entra com o próprio e-mail). */
 export const driveInteiro = (pasta) => { const p = String(pasta || "").trim(); return !p || /^meu\s+drive$/i.test(p); };
+/** Termo de um link de pesquisa do Drive (drive.google.com/drive/u/0/search?q=...). */
+export function termoDaPesquisa(url) { try { return (new URL(String(url)).searchParams.get("q") || "").trim().slice(0, 200); } catch { return ""; } }
 export const montarPergunta = (pasta, resumo, onde = null) => {
   const lugar = onde && onde.tipo === "pasta-link" ? `SOMENTE dentro da pasta do Drive deste link: ${onde.valor} (e das subpastas dela)`
+    : onde && onde.tipo === "pesquisa-link" ? `SOMENTE entre os itens que esta pesquisa do Drive mostra (eu já pesquisei no Drive por: "${termoDaPesquisa(onde.valor)}"; procure os arquivos que aparecem nessa pesquisa, e dentro das pastas que ela mostrar)`
     : onde && onde.tipo === "nome" ? `SOMENTE nos itens do meu Drive cujo NOME combine com "${onde.valor}" (se for uma pasta, procure dentro dela e das subpastas; se for um arquivo, use-o)`
     : driveInteiro(pasta) ? "em TODO o meu Google Drive (Meu Drive e compartilhados comigo)" : `SOMENTE na pasta "${pasta}" do meu Drive (e nas subpastas dela)`;
   return `Use minha extensão do Google Drive. Procure ${lugar}, pelo NOME e pelo CONTEÚDO dos arquivos, os 3 modelos de decisão, despacho ou sentença mais parecidos com o pedido abaixo.\n\nPEDIDO: ${resumo}\n\nResponda SOMENTE com um JSON, sem nenhum texto antes ou depois, neste formato: [{"nome":"nome do arquivo","link":"link do arquivo no Drive","pasta":"pasta onde está","motivo":"uma frase dizendo por que é parecido"}]. Se não achar nada, responda []. Não invente arquivos nem links: liste só o que você realmente encontrou no meu Drive.`;
 };
-/** Valida o "onde procurar" que o Studio manda: { tipo: "pasta-link"|"arquivo-link"|"nome", valor }. Devolve null se não servir. */
+/** Valida o "onde procurar" que o Studio manda: { tipo: "pasta-link"|"arquivo-link"|"pesquisa-link"|"nome", valor }. Devolve null se não servir. */
 export function sanearOnde(o) {
   if (!o || typeof o !== "object") return null; const valor = String(o.valor || "").trim().slice(0, 400); if (!valor) return null;
   if (o.tipo === "nome") return { tipo: "nome", valor };
   if (o.tipo === "pasta-link" && /^https:\/\/(drive|docs)\.google\.com\//.test(valor)) return { tipo: "pasta-link", valor };
+  if (o.tipo === "pesquisa-link" && /^https:\/\/drive\.google\.com\//.test(valor) && termoDaPesquisa(valor)) return { tipo: "pesquisa-link", valor };
   if (o.tipo === "arquivo-link" && /^https:\/\/(drive|docs)\.google\.com\//.test(valor) && idDoLink(valor)) return { tipo: "arquivo-link", valor };
   return null;
 }

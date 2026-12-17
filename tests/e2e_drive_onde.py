@@ -21,6 +21,7 @@ with sync_playwright() as p:
       const out = {};
       out.sane = [m.sanearOnde({ tipo: 'nome', valor: ' Modelos ' }), m.sanearOnde({ tipo: 'pasta-link', valor: 'https://drive.google.com/drive/folders/' + id }), m.sanearOnde({ tipo: 'arquivo-link', valor: 'https://exemplo.com/x' }), m.sanearOnde({ tipo: 'pasta-link', valor: 'http://evil/x' }), m.sanearOnde({ tipo: 'qualquer', valor: 'x' }), m.sanearOnde(null), m.sanearOnde({ tipo: 'nome', valor: '' })];
       out.pPasta = m.montarPergunta('Meu Drive', 'resumo', { tipo: 'pasta-link', valor: 'https://drive.google.com/drive/folders/' + id });
+      out.pPesq = m.montarPergunta('Meu Drive', 'resumo', { tipo: 'pesquisa-link', valor: 'https://drive.google.com/drive/u/0/search?q=rascunhos%20decis%C3%A3o' }); out.sanePesq = [m.sanearOnde({ tipo: 'pesquisa-link', valor: 'https://drive.google.com/drive/u/0/search?q=' }), m.sanearOnde({ tipo: 'arquivo-link', valor: 'https://docs.google.com/document/u/0/d/' + id + '/edit' })];
       out.pNome = m.montarPergunta('Meu Drive', 'resumo', { tipo: 'nome', valor: 'Modelos de Sentença' });
       out.pInteiro = m.montarPergunta('Meu Drive', 'resumo', null);
       out.rPasta = await m.buscarNoDrive({ pasta: 'Meu Drive', resumo: 'resumo do caso', onde: { tipo: 'pasta-link', valor: 'https://drive.google.com/drive/folders/' + id }, perguntar });
@@ -33,6 +34,8 @@ with sync_playwright() as p:
     ok('NOME combine com "Modelos de Sentença"' in r["pNome"] and "TODO o meu" not in r["pNome"], "nome: a pergunta manda procurar só em itens com esse nome")
     ok("TODO o meu Google Drive" in r["pInteiro"], "sem “onde”: Drive inteiro, como antes")
     ok(len(r["perguntas"]) == 2 and "dentro da pasta do Drive deste link" in r["perguntas"][0] and "TODO o meu" in r["perguntas"][1], f"o Gemini foi consultado na busca por pasta e (lixo ignorado) na busca sem onde válido, mas NÃO na de arquivo ({len(r['perguntas'])} perguntas)")
+    ok('"rascunhos decisão"' in r["pPesq"] and "pesquisa do Drive" in r["pPesq"], "pesquisa do Drive: a pergunta usa o termo da pesquisa")
+    ok(r["sanePesq"][0] is None and r["sanePesq"][1] is not None, "pesquisa sem termo é recusada; Docs com /u/0/ é aceito")
     a = r["rArq"]; ok(a["ok"] and len(a["itens"]) == 1 and a["itens"][0]["verificado"] and "extinção por desistência" in a["itens"][0]["texto"] and (a["itens"][0]["semelhanca"] or 0) > 0, "arquivo por link: lido direto (sem Gemini), com texto e semelhança")
     ctx.close()
 print("FALHAS:", falhas); raise SystemExit(1 if falhas else 0)
