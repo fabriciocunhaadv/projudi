@@ -65,7 +65,9 @@ export async function lerDoDrive({ id, tipo }) {
   } catch (e) { return { ok: false, erro: String(e.message || e) }; }
 }
 
-export const montarPergunta = (pasta, resumo) => `Use minha extensão do Google Drive. Procure SOMENTE na pasta "${pasta}" do meu Drive (e nas subpastas dela), pelo NOME e pelo CONTEÚDO dos arquivos, os 3 modelos de decisão, despacho ou sentença mais parecidos com o pedido abaixo.\n\nPEDIDO: ${resumo}\n\nResponda SOMENTE com um JSON, sem nenhum texto antes ou depois, neste formato: [{"nome":"nome do arquivo","link":"link do arquivo no Drive","pasta":"pasta onde está","motivo":"uma frase dizendo por que é parecido"}]. Se não achar nada, responda []. Não invente arquivos nem links: liste só o que você realmente encontrou no meu Drive.`;
+/** Sem pasta (vazio ou "Meu Drive"): procura em TODO o Drive de quem está logado no Chrome (o mesmo endereço, drive.google.com, serve para todos: cada um entra com o próprio e-mail). */
+export const driveInteiro = (pasta) => { const p = String(pasta || "").trim(); return !p || /^meu\s+drive$/i.test(p); };
+export const montarPergunta = (pasta, resumo) => `Use minha extensão do Google Drive. Procure ${driveInteiro(pasta) ? "em TODO o meu Google Drive (Meu Drive e compartilhados comigo)" : `SOMENTE na pasta "${pasta}" do meu Drive (e nas subpastas dela)`}, pelo NOME e pelo CONTEÚDO dos arquivos, os 3 modelos de decisão, despacho ou sentença mais parecidos com o pedido abaixo.\n\nPEDIDO: ${resumo}\n\nResponda SOMENTE com um JSON, sem nenhum texto antes ou depois, neste formato: [{"nome":"nome do arquivo","link":"link do arquivo no Drive","pasta":"pasta onde está","motivo":"uma frase dizendo por que é parecido"}]. Se não achar nada, responda []. Não invente arquivos nem links: liste só o que você realmente encontrou no meu Drive.`;
 
 
 /** Pergunta ao Gemini e confere os arquivos. `perguntar` existe para teste. Devolve { ok, erro, itens:[{n,nome,pasta,motivo,link,verificado,erro,formato,tamanho,semTexto,texto,semelhanca}], ms }. */

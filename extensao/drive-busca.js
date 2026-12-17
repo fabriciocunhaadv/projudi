@@ -10,7 +10,7 @@ const fim = async (o) => { await chrome.storage.local.set({ ["drive_res_" + id]:
 // window.__perguntarTeste: só para o teste automático
 (async () => {
   const k = "drive_req_" + id, req = (await chrome.storage.local.get(k))[k];
-  if (!id || !req?.pasta || !req?.resumo) return fim({ ok: false, erro: "pedido de busca inválido ou expirado" });
+  if (!id || !req?.resumo) return fim({ ok: false, erro: "pedido de busca inválido ou expirado" });
   const tem = async () => (await temPermissao("gemini")) && (await chrome.permissions.contains({ origins: ORIGENS }));
   if (!(await tem())) {
     prog("Aguardando você autorizar o Gemini e o Drive nesta aba…");

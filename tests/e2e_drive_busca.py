@@ -1,3 +1,4 @@
+import os
 """Assistente do Gabinete → buscar modelos no Drive pelo Gemini: (1) a aba drive-busca roda a busca (Gemini e Drive simulados) e devolve o resultado pelo storage;
 (2) a ponte Studio → extensão (postMessage "drive-gemini"): o recurso é anunciado, o pedido abre a aba e o ANDAMENTO volta ao app (aqui: "aguardando autorizar", pois o teste não tem permissão do Gemini).
 Rodar: python3 tests/e2e_drive_busca.py"""
@@ -39,6 +40,9 @@ with sync_playwright() as p:
     a, b = res["itens"]; ok(a["verificado"] and a["formato"] == "Google Docs" and "impugnação" in a["texto"] and (a["semelhanca"] or 0) >= 50, f"o 1º abriu (Docs) e traz texto e semelhança ({a.get('semelhanca')})")
     ok(not b["verificado"] and "identificador" in b["erro"], "o link inventado é marcado como não verificado")
     ok("Modelos do Gabinete" in pb.evaluate("window.__pergunta") and "Não invente" in pb.evaluate("window.__pergunta"), "a pergunta ao Gemini leva a pasta e proíbe inventar")
+    import subprocess
+    nodo = subprocess.run(["node", "--input-type=module", "-e", "import { montarPergunta, driveInteiro } from './extensao/drive-gemini.js'; console.log(JSON.stringify([driveInteiro(''), driveInteiro('Meu Drive'), driveInteiro('Modelos'), montarPergunta('Meu Drive', 'x'), montarPergunta('Modelos', 'x')]))"], capture_output=True, text=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))).stdout
+    v = json.loads(nodo); ok(v[0] and v[1] and not v[2] and "TODO o meu Google Drive" in v[3] and "SOMENTE na pasta" not in v[3] and "SOMENTE na pasta" in v[4], "sem pasta (ou “Meu Drive”) procura no Drive inteiro; com pasta, só nela")
     ok(pg.evaluate("chrome.storage.local.get('drive_req_t1').then((o) => !o.drive_req_t1)"), "o pedido é apagado do storage depois")
     # (2) a ponte Studio → extensão
     st = ctx.new_page(); st.goto("http://localhost:8799/studio"); st.wait_for_function("document.documentElement.dataset.assessorExtensao", timeout=10000)

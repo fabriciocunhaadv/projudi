@@ -814,3 +814,7 @@ Cadastro opt-in do computador no comando remoto (`remoto.js`: `remoto_cadastro`,
 
 ## Extensão 5.9.38 (16/12/2026) — aguardando "pode publicar"
 Busca de modelos no Drive pelo Gemini para o Assistente do Gabinete: `drive-gemini.js` (núcleo, sem tela), `drive-busca.html/js` (aba aberta pelo background a pedido do Studio; pede a autorização uma vez), handler `drive-buscar` no `background.js`, ponte `drive-gemini` no `studio-base.js` (recurso anunciado "drive-gemini"; andamento e resultado pelo storage `drive_prog_/drive_res_`). `drive-poc.js` passou a usar o mesmo núcleo. Também: pedido do Assistente nas IAs de site (5.9.37). Testes: `tests/e2e_drive_busca.py`, `e2e_drive_poc.py`, `ia_externa_nomes.test.mjs`. Zip: `publicacao/projudi-extensao-5.9.38.zip`.
+
+## 5.9.39 (17/12/2026) — Drive inteiro, sem pasta
+- Decisão do usuário: o endereço é o Google Drive comum (drive.google.com), igual para todos; cada um entra com o próprio e-mail. `drive-gemini.js`: `driveInteiro(pasta)` (vazio ou "Meu Drive") → o Gemini procura em TODO o Drive do usuário logado; `drive-busca.js` não exige mais pasta. Com pasta informada continua procurando só nela (compatível).
+- Studio manda `pasta: "Meu Drive"` (constante `DRIVE_INTEIRO`): extensões antigas leem como nome de pasta, a nova como Drive inteiro.
