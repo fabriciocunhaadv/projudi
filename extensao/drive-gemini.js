@@ -44,7 +44,7 @@ export async function textoDeDocx(bytes) {
   throw new Error("word/document.xml não encontrado");
 }
 /** Abre o arquivo com a sessão do usuário e devolve { ok, formato, texto, bytes } ou { ok:false, erro }. */
-export async function lerDoDrive({ id, tipo }) {
+export async function lerDoDrive({ id, tipo, aoAndamento = () => {} }) {
   try {
     if (tipo === "doc") {
       const r = await fetch(`https://docs.google.com/document/d/${id}/export?format=txt`, { credentials: "include" });
@@ -60,7 +60,10 @@ export async function lerDoDrive({ id, tipo }) {
     if (/text\/html/i.test(ct)) return { ok: false, erro: "o Drive devolveu uma página (login, arquivo grande ou sem permissão)" };
     const bytes = new Uint8Array(await r.arrayBuffer());
     if (/wordprocessingml|officedocument/i.test(ct) || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return { ok: true, formato: ".docx", texto: await textoDeDocx(bytes), tamanho: bytes.length };
-    if (/pdf/i.test(ct) || String.fromCharCode(...bytes.subarray(0, 4)) === "%PDF") return { ok: true, formato: "PDF", texto: "", tamanho: bytes.length, semTexto: "PDF: a leitura do texto entra na fase seguinte (o arquivo abre, só não foi lido aqui)." };
+    if (/pdf/i.test(ct) || String.fromCharCode(...bytes.subarray(0, 4)) === "%PDF") {      // PDF: texto direto; escaneado: OCR (limitado). Fora de uma página da extensão (ex.: testes em Node) só confere a abertura.
+      try { const { textoDePdfDoDrive } = await import("./drive-pdf.js"); const r = await textoDePdfDoDrive(bytes, { aoAndamento }); return { ok: true, formato: r.ocr ? "PDF (OCR)" : "PDF", texto: r.texto, tamanho: bytes.length, semTexto: r.texto ? "" : r.semTexto }; }
+      catch (e) { return { ok: true, formato: "PDF", texto: "", tamanho: bytes.length, semTexto: "PDF: o arquivo abre, mas esta leitura de texto não está disponível aqui." }; }
+    }
     return { ok: true, formato: ct || "arquivo", texto: new TextDecoder().decode(bytes.subarray(0, 200000)), tamanho: bytes.length };
   } catch (e) { const t = String(e.message || e); return { ok: false, erro: /failed to fetch|networkerror|load failed/i.test(t) ? "o Drive não deixou a extensão abrir este arquivo (confira se você tem permissão de leitura nele; se a extensão pedir autorização do Drive, autorize)" : t }; }
 }
@@ -84,7 +87,7 @@ export async function buscarNoDrive({ pasta, resumo, aoAndamento = () => {}, per
     aoAndamento(`Conferindo ${n}/${Math.min(3, lista.length)}: ${it.nome}`);
     const id = idDoLink(it.link);
     if (!id) it.erro = "o link não tem um identificador de arquivo do Drive (o Gemini pode ter inventado)";
-    else { const f = await lerDoDrive(id); Object.assign(it, { verificado: f.ok, erro: f.erro || "", formato: f.formato || "", texto: (f.texto || "").slice(0, 150000), tamanho: f.tamanho || 0, semTexto: f.semTexto || "" }); if (f.ok && f.texto) it.semelhanca = semelhanca(resumo, f.texto); }
+    else { const f = await lerDoDrive({ ...id, aoAndamento: (t) => aoAndamento(`Conferindo ${n}/${Math.min(3, lista.length)}: ${it.nome} · ${t}`) }); Object.assign(it, { verificado: f.ok, erro: f.erro || "", formato: f.formato || "", texto: (f.texto || "").slice(0, 150000), tamanho: f.tamanho || 0, semTexto: f.semTexto || "" }); if (f.ok && f.texto) it.semelhanca = semelhanca(resumo, f.texto); }
     itens.push(it);
   }
   return { ok: true, itens, ms: Date.now() - ini };

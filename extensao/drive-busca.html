@@ -2,7 +2,10 @@
 <link rel="stylesheet" href="tema.css"><link rel="stylesheet" href="tema-holo.css"><script src="tema-holo.js"></script>
 <style>body{font:14px system-ui,sans-serif;padding:16px 24px;max-width:680px;color:#222}.dica{color:#666;font-size:12px}.erro{color:#b00020;font-weight:700}button{font:inherit;font-weight:700;padding:8px 14px;border-radius:8px;border:0;background:#2563eb;color:#fff;cursor:pointer}.caixa{border:2px solid #f59e0b;background:#fffbeb;border-radius:10px;padding:12px;margin:12px 0}@media (prefers-color-scheme:dark){body{background:#1c1d21;color:#e6e6e6}.dica{color:#aaa}.caixa{background:#3a2e12;border-color:#a16207}}</style></head>
 <body><h1 style="font-size:18px">Buscar modelos no seu Drive</h1>
-<p class="dica">Esta aba abre sozinha a pedido do Studio (Assistente do Gabinete). O Gemini, já logado no seu Chrome, procura na pasta de modelos do seu Drive; a extensão confere os arquivos e devolve ao Studio; depois a aba fecha. Só um resumo do caso (sem nomes) vai ao Gemini.</p>
+<p class="dica">Esta aba abre sozinha a pedido do Studio. O Gemini, já logado no seu Chrome, procura os modelos no seu Drive (Docs, .docx e PDF, inclusive escaneado, por OCR); a extensão confere os arquivos e devolve ao Studio; depois a aba fecha. Só um resumo do caso (sem nomes) vai ao Gemini.</p>
 <div id="status">Preparando…</div>
 <div id="auth" class="caixa" hidden><p>Para procurar no seu Drive, autorize a extensão a usar o Gemini e o Google Drive (uma vez só).</p><button id="btnAutorizar">Autorizar e continuar</button></div>
+<script src="tabs-retry.js"></script>
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="vendor/tesseract.min.js"></script>
 <script type="module" src="drive-busca.js"></script></body></html>
