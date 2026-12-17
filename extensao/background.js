@@ -243,7 +243,7 @@ async function capturarEAbrir(tabId) {
 chrome.commands.onCommand.addListener((c) => c === "capturar-tela" && capturarEAbrir().catch(console.error));
 
 // Pede ao Projudi (aba "Navegação de Arquivos") para abrir a janela "Gerar PDF"; lá o gerarpdf.js marca os arquivos e gera.
-importScripts("tabs-retry.js", "gerar-util.js", "projudi-quadro.js", "lancar-projudi.js", "agaia-prompts-bg.js", "monitor-regras.js", "monitor.js", "sugestoes.js", "remoto.js", "dossie-regras.js", "dossie-nucleo.js");
+importScripts("tabs-retry.js", "gerar-util.js", "projudi-quadro.js", "lancar-projudi.js", "lancar-auto.js", "agaia-prompts-bg.js", "monitor-regras.js", "monitor.js", "sugestoes.js", "remoto.js", "dossie-regras.js", "dossie-nucleo.js");
 async function abrirGerarPdf(tabId) {
   if (!tabId) return false;
   const r = await GerarUtil.capturarGerar(tabId);
@@ -260,6 +260,9 @@ chrome.runtime.onMessage.addListener((m, s, responder) => {
       .then(() => chrome.tabs.create({ url, active: true })).then(() => responder({ ok: true }), (e) => responder({ ok: false, erro: String(e.message || e) }));
     return true;
   }
+  if (m?.acao === "lancar-auto-enfileirar") { laEnfileirar(m).then(responder, (e) => responder({ ok: false, erro: String(e.message || e) })); return true; }      // Assistente do Gabinete: lança a minuta acolhida (fila da extensão)
+  if (m?.acao === "lancar-auto-estado") { laEstado(m.ids).then(responder, (e) => responder({ ok: false, erro: String(e.message || e) })); return true; }
+  if (m?.acao === "lancar-auto-cancelar") { laCancelar(m.id).then(responder, (e) => responder({ ok: false, erro: String(e.message || e) })); return true; }
   if (m?.acao === "lancar-projudi") { lancarNoProjudi(m, s.tab).then(responder, (e) => responder({ ok: false, erro: String(e.message || e) })); return true; }      // botão “Lançar no Projudi” da minuta do Studio
   if (m?.acao === "ler-minuta-lancada") { lancarNoProjudi({ processo: m.processo, serventiaUrl: m.serventiaUrl, somenteLer: true }, s.tab).then(responder, (e) => responder({ ok: false, erro: String(e.message || e) })); return true; }      // botão “Buscar minuta lançada” (só Super Admin, no Studio): lê o texto salvo na pré-análise; NÃO escreve nada
   if (m?.acao === "abrir-pagina-ext" && ["modelos.html"].includes(String(m.pagina))) { chrome.tabs.create({ url: chrome.runtime.getURL(String(m.pagina)) }).then(() => responder({ ok: true }), () => responder({ ok: false })); return true; }      // a janelinha do “Lançar no Projudi” abre a página de modelos (só páginas desta lista)

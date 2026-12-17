@@ -9,7 +9,7 @@
   document.documentElement.dataset.projudiStudioDono = MEU_ID;
   const souDono = () => document.documentElement.dataset.projudiStudioDono === MEU_ID;
   try { document.querySelectorAll('[data-projudi-ext="lancar-projudi"],[data-projudi-ext="studio-envio"]').forEach((e) => e.remove()); } catch (e) { /* nada */ }
-  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; document.documentElement.dataset.assessorExtensaoRecursos = "drive-gemini,pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,comando-remoto,sentenca-video-web,varredura-pre,varredura-pre-escolha,dossie,dossie-reavaliar,recorte-autos"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
+  try { document.documentElement.dataset.assessorExtensao = chrome.runtime.getManifest().version; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; document.documentElement.dataset.assessorExtensaoRecursos = "drive-gemini,lancar-auto,pdf,sv,modelos,modelos-atualizar,minuta-lancada,minuta-serventia,refazer-parcial,inicie-web,agaia-prompt,pauta-studio,agaia-esteira,agaia-opcoes,seeu-web,devolver-refazer,ia-externa-esteira,monitor-conclusos,comando-remoto,sentenca-video-web,varredura-pre,varredura-pre-escolha,dossie,dossie-reavaliar,recorte-autos"; document.documentElement.dataset.assessorExtensaoId = chrome.runtime.id; } catch (e) { /* sem manifest */ }      // o app mostra a tarja “instale a extensão” só quando este aviso não existe
   // Perfil de quem está logado no Studio (o app publica em data-assessor-perfil): guardado para a página "Inicie aqui" mostrar a Lupa do Magistrado só para magistrado.
   // Só grava quando o app informa um perfil (não apaga ao sair da conta nem enquanto a página ainda carrega).
   try {
@@ -1075,6 +1075,17 @@
         if (chrome.runtime.lastError || !r?.ok) terminar({ ok: false, erro: String(chrome.runtime.lastError?.message || r?.erro || "a extensão não respondeu") });
       });
     } catch (e) { resp({ tipo: "fim", ok: false, erro: String(e?.message || e) }); }
+  });
+
+  // ----- Assistente do Gabinete → "lançar a minuta acolhida no Projudi" (fila da extensão): o app entrega a minuta ("enfileirar"), pergunta como está ("estado") ou desiste de uma que ainda espera ("cancelar"). Não salva nada no Projudi. -----
+  addEventListener("message", (ev) => {
+    const d = ev.data; if (!souDono() || ev.source !== window || ev.origin !== window.location.origin || !d || d.__projudi !== "lancar-auto" || typeof d.reqId !== "string") return;
+    const resp = (o) => window.postMessage({ __projudiResp: "lancar-auto", reqId: d.reqId, ...o }, window.location.origin);
+    const msg = d.fase === "enfileirar" ? { acao: "lancar-auto-enfileirar", id: String(d.id || ""), processo: String(d.processo || ""), texto: String(d.texto || ""), html: String(d.html || ""), tituloAto: String(d.tituloAto || ""), serventia: String(d.serventia || ""), serventiaUrl: /^https:\/\/projudi\.tjgo\.jus\.br\//.test(String(d.serventiaUrl || "")) ? String(d.serventiaUrl) : "", tipoEscolhido: String(d.tipoEscolhido || ""), refazer: d.refazer === true }
+      : d.fase === "estado" ? { acao: "lancar-auto-estado", ids: Array.isArray(d.ids) ? d.ids.map(String).slice(0, 60) : [] } : d.fase === "cancelar" ? { acao: "lancar-auto-cancelar", id: String(d.id || "") } : null;
+    if (!msg) return;
+    try { chrome.runtime.sendMessage(msg, (r) => { if (chrome.runtime.lastError) return resp({ ok: false, erro: String(chrome.runtime.lastError.message || "a extensão não respondeu") }); resp(r || { ok: false, erro: "a extensão não respondeu" }); }); }
+    catch (e) { resp({ ok: false, erro: String(e?.message || e) }); }
   });
 
   // ----- Assistente do Gabinete → "buscar modelos no Drive pelo Gemini": o app pede (pasta + resumo SEM nomes); a aba drive-busca.html da extensão fala com o Gemini do usuário e confere os arquivos; andamento e resultado voltam pelo storage -----

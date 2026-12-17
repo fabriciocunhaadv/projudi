@@ -818,3 +818,8 @@ Busca de modelos no Drive pelo Gemini para o Assistente do Gabinete: `drive-gemi
 ## 5.9.39 (17/12/2026) — Drive inteiro, sem pasta
 - Decisão do usuário: o endereço é o Google Drive comum (drive.google.com), igual para todos; cada um entra com o próprio e-mail. `drive-gemini.js`: `driveInteiro(pasta)` (vazio ou "Meu Drive") → o Gemini procura em TODO o Drive do usuário logado; `drive-busca.js` não exige mais pasta. Com pasta informada continua procurando só nela (compatível).
 - Studio manda `pasta: "Meu Drive"` (constante `DRIVE_INTEIRO`): extensões antigas leem como nome de pasta, a nova como Drive inteiro.
+
+## 5.9.40 (17/12/2026) — Lançar automático (fila da extensão)
+- `lancar-auto.js` (service worker): fila própria guardada no storage (`lancar_auto_fila`) + alarme de 1 min. OBEDECE A FILA DA EXTENSÃO: uma minuta por vez; só começa com a trava `projudi-aba` livre (`ifAvailable`, nunca `steal`) e sem item da esteira em "cadastrando"; sem modo guiado e sem puxar a aba (`lancarNoProjudi` ganhou `jaComTrava`, `semFoco`, `aoProgresso`). Não salva nem assina. Mesmo id não lança duas vezes (`refazer` para "Tentar de novo"); falha só registra o motivo.
+- Ponte `lancar-auto` (studio-base.js; fases enfileirar/estado/cancelar; recurso anunciado). Teste: `tests/e2e_lancar_auto.py` (lançamento real simulado).
+- Não testado com o Projudi de verdade (aba, tipo/modelo, editor): provar primeiro no Super Admin.

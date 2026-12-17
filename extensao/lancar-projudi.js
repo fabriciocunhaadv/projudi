@@ -420,7 +420,7 @@ async function lpGuiado(tab, chave, tipoNome, modelo, desde, progresso) {
 }
 
 async function lancarNoProjudi(m, abaStudio) {
-  const progresso = (texto) => { if (abaStudio?.id != null) chrome.tabs.sendMessage(abaStudio.id, { acao: "lancar-progresso", texto }).catch(() => {}); };
+  const progresso = (texto) => { if (abaStudio?.id != null) chrome.tabs.sendMessage(abaStudio.id, { acao: "lancar-progresso", texto }).catch(() => {}); if (typeof m.aoProgresso === "function") { try { m.aoProgresso(texto); } catch (e) { /* só informa */ } } };
   const processo = String(m.processo || ""), chave = lpChave(processo);
   const ler = m.somenteLer === true;      // “Buscar minuta lançada”: só LÊ o editor da pré-análise (não escolhe Tipo nem Modelo, não escreve, não salva)
   if (!chave) return { ok: false, erro: ler ? "não achei o número do processo" : "não achei o número do processo na minuta aberta no Studio" };
@@ -433,7 +433,7 @@ async function lancarNoProjudi(m, abaStudio) {
   const modelo = tipoNome ? (escolhido || tipoNome + " Padrão") : "";
   // "Lançar no Projudi" tem prioridade sobre o que a extensão estiver fazendo na aba (lote, pré-análise, esteira): toma a vez dessas tarefas em vez de esperar por elas.
   progresso("assumindo a aba do Projudi…");
-  const liberar = await new Promise((pronto) => {
+  const liberar = m.jaComTrava === true ? () => {} : await new Promise((pronto) => {      // jaComTrava: o lançamento automático já pegou a vez na fila (sem tomar a de ninguém)
     if (!navigator.locks) return pronto(() => {});
     navigator.locks.request("projudi-aba", { steal: true }, () => new Promise((fim) => { const teto = setTimeout(fim, 5 * 60 * 1000); pronto(() => { clearTimeout(teto); fim(); }); }))
       .catch(() => pronto(() => {}));
@@ -484,7 +484,7 @@ async function lancarNoProjudi(m, abaStudio) {
         desdeGuia = "abrir";      // não deu: pede para a pessoa abrir a pré-análise (e segue com ela daí)
       }
     }
-    await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+    if (m.semFoco !== true) await chrome.tabs.update(tab.id, { active: true }).catch(() => {});      // lançamento automático (semFoco) não puxa a aba para a frente
     if (ler) {
       progresso("lendo o texto salvo no editor da pré-análise…");
       const semTags = (h) => String(h || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
